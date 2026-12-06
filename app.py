@@ -16,7 +16,7 @@ import config
 import db
 from agents.validator import TOLERANCE
 from llm import LLMAuthError, LLMConnectionError, LLMError, LLMRateLimitError
-from models import Invoice, PipelineResult, ValidationReport
+from models import Invoice, PipelineResult
 from pipeline import process_file, process_invoice
 
 SAMPLES_DIR = Path("samples")
@@ -27,7 +27,7 @@ SUPPORTED = ["pdf", "txt", "png", "jpg", "jpeg", "webp", "gif"]
 AGENTS = [
     ("Extractor", "Reads the invoice", True),
     ("Validator", "Checks math, tax, GSTIN, duplicates", True),
-    ("Categorizer", "Expense category + anomalies", False),
+    ("Categorizer", "Expense category, GST credit, anomalies", True),
     ("Communicator", "Vendor email or save", False),
 ]
 
@@ -37,6 +37,18 @@ STATUS_STYLE = {
     "failed": ("error", "❌ Failed: errors must be fixed before paying"),
 }
 ACTION_LABEL = {"approve": "✅ Approve", "ask_vendor": "✉️ Ask vendor", "reject": "⛔ Reject"}
+SOURCE_LABEL = {
+    "vendor_history": "📚 vendor history",
+    "llm": "🤖 LLM",
+    "keywords": "🔤 keywords",
+    "none": "—",
+}
+ITC_STYLE = {
+    "eligible": ("success", "✅ GST credit: eligible"),
+    "blocked": ("error", "⛔ GST credit: blocked"),
+    "check": ("warning", "⚠️ GST credit: check"),
+    "not_applicable": ("info", "GST credit: not applicable"),
+}
 
 st.set_page_config(page_title="Invoice Agents", page_icon="🧾", layout="wide")
 has_key = config.has_api_key()
@@ -72,10 +84,11 @@ with st.sidebar:
     if config.LLM_PROVIDER == "gemini":
         st.caption("Free tier: Google may use prompts to improve its models. Use sample invoices only.")
     use_llm = st.toggle(
-        "LLM review of flagged invoices",
+        "Use LLM after extraction",
         value=has_key,
         disabled=not has_key,
-        help="When rules flag an invoice, the LLM explains the cause and recommends an action.",
+        help="Validator: explains flagged invoices. Categorizer: picks a category for new vendors. "
+        "When off, rules and keywords are used instead.",
     )
     st.divider()
     st.caption(
@@ -126,10 +139,12 @@ def run_pipeline(source: str, payload) -> None:
                 st.write("1. Extractor: loading saved demo extraction (no API call)")
                 invoice = Invoice.model_validate_json(payload.read_text(encoding="utf-8"))
                 st.write("2. Validator: running rule checks" + (" + LLM review" if use_llm else ""))
+                st.write("3. Categorizer: category, GST credit and anomaly checks")
                 result = process_invoice(invoice, use_llm=use_llm)
             else:
                 st.write(f"1. Extractor: {provider_name} is reading the invoice...")
                 st.write("2. Validator: rule checks" + (", then LLM review if flagged" if use_llm else ""))
+                st.write("3. Categorizer: category, GST credit and anomaly checks")
                 if source == "upload":
                     result = run_on_upload(payload)
                 else:
@@ -152,7 +167,7 @@ def run_pipeline(source: str, payload) -> None:
             return
         status.update(label="Agents finished", state="complete", expanded=False)
 
-    st.session_state["result"] = (result.invoice, result.validation)
+    st.session_state["result"] = result
 
 
 def line_items_table(invoice: Invoice) -> pd.DataFrame:
@@ -170,8 +185,11 @@ def line_items_table(invoice: Invoice) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def show_result(invoice: Invoice, report: ValidationReport) -> None:
-    kind, label = STATUS_STYLE[report.status]
+def show_result(result: PipelineResult) -> None:
+    invoice, report, cat = result.invoice, result.validation, result.category
+    kind, label = STATUS_STYLE[result.final_status]
+    if result.final_status != report.status:
+        label += " (validation passed, but the Categorizer flagged something unusual)"
     getattr(st, kind)(f"**{label}**")
 
     left, right = st.columns([1, 1], gap="large")
@@ -211,7 +229,23 @@ def show_result(invoice: Invoice, report: ValidationReport) -> None:
                     for q in r.questions_for_vendor:
                         st.markdown(f"- {q}")
         elif report.issues and not use_llm:
-            st.caption("Turn on LLM review in the sidebar to get an explanation and a recommended action.")
+            st.caption("Turn on 'Use LLM after extraction' in the sidebar to get an explanation and a recommended action.")
+
+    st.subheader("3 · Category")
+    c1, c2, c3 = st.columns([1, 1, 1.4], gap="large")
+    with c1.container(border=True):
+        st.markdown(f"#### {cat.category}")
+        st.markdown(f"Decided by **{SOURCE_LABEL[cat.source]}** · {cat.confidence} confidence")
+        st.caption(cat.reason)
+    with c2:
+        itc_kind, itc_label = ITC_STYLE[cat.itc_status]
+        getattr(st, itc_kind)(f"**{itc_label}**\n\n{cat.itc_note}")
+    with c3:
+        if not cat.anomalies:
+            st.success("Nothing unusual compared with this vendor's earlier invoices.")
+        for a in cat.anomalies:
+            box = st.warning if a.severity == "warning" else st.info
+            box(f"**{a.code}**\n\n{a.message}")
 
     st.markdown("**Line items** (✅ = quantity × unit price matches the printed amount)")
     money = st.column_config.NumberColumn(format="%.2f")
@@ -228,11 +262,13 @@ def show_result(invoice: Invoice, report: ValidationReport) -> None:
     )
 
     with st.expander("Raw JSON passed between agents"):
-        c1, c2 = st.columns(2)
-        c1.markdown("**Extractor → Validator** (`Invoice`)")
+        c1, c2, c3 = st.columns(3)
+        c1.markdown("**Extractor output** (`Invoice`)")
         c1.json(invoice.model_dump())
         c2.markdown("**Validator output** (`ValidationReport`)")
         c2.json(report.model_dump())
+        c3.markdown("**Categorizer output** (`CategoryReport`)")
+        c3.json(cat.model_dump())
 
 
 # ---------------------------------------------------------------------------
@@ -248,7 +284,8 @@ with process_tab:
     if source_label == options[0]:
         demo_files = sorted(DEMO_DIR.glob("*.json"))
         choice = st.selectbox("Demo invoice", demo_files, format_func=lambda p: p.stem)
-        st.caption("Uses a pre-saved Extractor result, so only the Validator runs.")
+        st.caption("Uses a pre-saved Extractor result, so the Extractor makes no API call. "
+                   "Tip: run invoice_01 before invoice_05 to see the price-hike flags.")
         if st.button("Run agents", type="primary"):
             run_pipeline("demo", choice)
 
@@ -271,7 +308,7 @@ with process_tab:
 
     if "result" in st.session_state:
         st.divider()
-        show_result(*st.session_state["result"])
+        show_result(st.session_state["result"])
 
 with history_tab:
     rows = db.list_invoices()
@@ -283,5 +320,8 @@ with history_tab:
         c1.metric("Passed", int((df["status"] == "passed").sum()))
         c2.metric("Needs review", int((df["status"] == "needs_review").sum()))
         c3.metric("Failed", int((df["status"] == "failed").sum()))
-        df.columns = ["Processed at (UTC)", "Vendor", "Invoice #", "Invoice date", "Total", "Status"]
+        df = df.rename(columns={
+            "created_at": "Processed at (UTC)", "vendor_name": "Vendor", "invoice_number": "Invoice #",
+            "invoice_date": "Invoice date", "total": "Total", "category": "Category", "status": "Status",
+        })
         st.dataframe(df, hide_index=True, width="stretch")
