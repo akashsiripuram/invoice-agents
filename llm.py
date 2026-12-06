@@ -71,7 +71,14 @@ def _ask_gemini(system: str, content: Content, output_format: Type[T], label: st
     from google import genai
     from google.genai import errors, types
 
-    client = genai.Client(api_key=config.GEMINI_API_KEY)
+    # Free-tier servers are often busy (503) or briefly rate-limited (429).
+    # Retry up to 4 times, waiting longer each time, before giving up.
+    client = genai.Client(
+        api_key=config.GEMINI_API_KEY,
+        http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(attempts=4, initial_delay=2.0, max_delay=30.0)
+        ),
+    )
     parts = [
         types.Part.from_bytes(data=item.data, mime_type=item.mime_type)
         if isinstance(item, Attachment)
@@ -100,7 +107,7 @@ def _ask_gemini(system: str, content: Content, output_format: Type[T], label: st
             raise LLMAuthError("Gemini rejected the API key. Check GEMINI_API_KEY in .env.") from e
         raise LLMError(f"Gemini error {e.code}: {e.message}") from e
     except errors.ServerError as e:
-        raise LLMError(f"Gemini server error {e.code}. Try again shortly.") from e
+        raise LLMError(f"Gemini server error {e.code}, still failing after 4 tries. Try again later.") from e
     except httpx2.TransportError as e:
         raise LLMConnectionError("Could not reach Gemini. Check your internet connection.") from e
 

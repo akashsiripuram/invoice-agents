@@ -47,7 +47,7 @@ def gemini(monkeypatch):
     monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
     monkeypatch.setattr(config, "GEMINI_API_KEY", "test-key")
     fake = FakeModels()
-    monkeypatch.setattr(genai, "Client", lambda api_key: SimpleNamespace(models=fake))
+    monkeypatch.setattr(genai, "Client", lambda api_key, http_options=None: SimpleNamespace(models=fake))
     return fake
 
 
