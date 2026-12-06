@@ -15,10 +15,10 @@ import argparse
 import sys
 from pathlib import Path
 
-import anthropic
-
+import config
 import db
-from agents.extractor import ExtractionError, extract_invoice
+from agents.extractor import extract_invoice
+from llm import LLMAuthError, LLMConnectionError, LLMError, LLMRateLimitError
 from models import Invoice, ValidationReport
 from pipeline import process_invoice
 
@@ -45,7 +45,9 @@ def load_invoices(args) -> list[tuple[str, Invoice]]:
         print(f"Extracting {path.name} ...")
         try:
             invoice = extract_invoice(path)
-        except ExtractionError as e:
+        except (LLMAuthError, LLMRateLimitError, LLMConnectionError):
+            raise  # affects every file: handled in main()
+        except LLMError as e:
             print(f"  FAILED: {e}")
             continue
         (OUTPUT_DIR / f"{path.stem}.json").write_text(invoice.model_dump_json(indent=2), encoding="utf-8")
@@ -77,6 +79,7 @@ def main() -> None:
     args = parser.parse_args()
 
     OUTPUT_DIR.mkdir(exist_ok=True)
+    print(f"LLM: {config.LLM_PROVIDER} ({config.active_model()})")
     if args.reset:
         db.reset()
         print("Cleared processed-invoice history.")
@@ -89,14 +92,8 @@ def main() -> None:
             (OUTPUT_DIR / f"{name}.report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
             print_report(name, invoice, report)
             counts[report.status] += 1
-    except anthropic.AuthenticationError:
-        sys.exit("Invalid API key. Check ANTHROPIC_API_KEY in your .env file.")
-    except anthropic.RateLimitError:
-        sys.exit("Rate limited. Wait a minute and try again.")
-    except anthropic.APIConnectionError:
-        sys.exit("Network error. Check your internet connection.")
-    except anthropic.APIStatusError as e:
-        sys.exit(f"API error {e.status_code}: {e.message}")
+    except (LLMAuthError, LLMRateLimitError, LLMConnectionError) as e:
+        sys.exit(str(e))
 
     print(f"\nDone: {counts['passed']} passed, {counts['needs_review']} need review, {counts['failed']} failed.")
 

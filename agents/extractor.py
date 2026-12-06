@@ -7,10 +7,9 @@ Splitting the work this way is the core idea of a multi-agent system:
 each agent has one clear responsibility.
 """
 
-import base64
 from pathlib import Path
 
-from llm import LLMError, ask_structured
+from llm import Attachment, ask_structured
 from models import Invoice
 
 SYSTEM_PROMPT = """You are an invoice data extraction agent in an accounts-payable pipeline.
@@ -34,42 +33,23 @@ IMAGE_TYPES = {
 }
 
 
-class ExtractionError(Exception):
-    """Raised when the model could not produce an Invoice."""
-
-
-def _file_to_content_block(path: Path) -> dict:
-    """Package the file the way the Claude API expects it."""
+def _read_file(path: Path) -> str | Attachment:
+    """Text files are sent as text; PDFs and images as attachments."""
     suffix = path.suffix.lower()
-
-    if suffix == ".pdf":
-        data = base64.standard_b64encode(path.read_bytes()).decode("utf-8")
-        return {
-            "type": "document",
-            "source": {"type": "base64", "media_type": "application/pdf", "data": data},
-        }
-
-    if suffix in IMAGE_TYPES:
-        data = base64.standard_b64encode(path.read_bytes()).decode("utf-8")
-        return {
-            "type": "image",
-            "source": {"type": "base64", "media_type": IMAGE_TYPES[suffix], "data": data},
-        }
-
     if suffix == ".txt":
-        return {"type": "text", "text": path.read_text(encoding="utf-8")}
-
+        return path.read_text(encoding="utf-8")
+    if suffix == ".pdf":
+        return Attachment(path.read_bytes(), "application/pdf")
+    if suffix in IMAGE_TYPES:
+        return Attachment(path.read_bytes(), IMAGE_TYPES[suffix])
     raise ValueError(f"Unsupported file type: {suffix} (use .pdf, .txt or an image)")
 
 
 def extract_invoice(path: str | Path) -> Invoice:
-    """Read one invoice file and return the extracted Invoice."""
+    """Read one invoice file and return the extracted Invoice.
+
+    Raises an llm.LLMError (or a subclass) if the model can't do it.
+    """
     path = Path(path)
-    content = [
-        _file_to_content_block(path),
-        {"type": "text", "text": "Extract this invoice."},
-    ]
-    try:
-        return ask_structured(SYSTEM_PROMPT, content, Invoice, label=f"for {path.name}")
-    except LLMError as e:
-        raise ExtractionError(str(e)) from e
+    content = [_read_file(path), "Extract this invoice."]
+    return ask_structured(SYSTEM_PROMPT, content, Invoice, label=f"for {path.name}")

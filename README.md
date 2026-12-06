@@ -21,24 +21,37 @@ accounts team does today.
         ▼
  ┌──────────────┐   Invoice    ┌─────────────────────────────┐  ValidationReport
  │ 1. Extractor │ ───────────▶ │ 2. Validator                │ ─────────────────▶ saved to invoices.db
- │  (Claude)    │  (Pydantic)  │  a) Python rule checks      │                    shown in UI / CLI
- └──────────────┘              │  b) Claude review, only if  │
+ │   (LLM)      │  (Pydantic)  │  a) Python rule checks      │                    shown in UI / CLI
+ └──────────────┘              │  b) LLM review, only if     │
                                │     a rule flagged something│
                                └─────────────────────────────┘
 ```
 
-1. **Extractor** sends the file to Claude with a strict schema (`Invoice` in `models.py`).
-   Claude must return JSON matching it, copying numbers exactly as printed.
+1. **Extractor** sends the file to the LLM with a strict schema (`Invoice` in `models.py`).
+   The LLM must return JSON matching it, copying numbers exactly as printed.
 2. **Validator** runs plain-Python rules. They alone set the status:
    errors → `failed`, only warnings → `needs_review`, nothing → `passed`.
-3. If anything was flagged, Claude reviews the invoice + issues and recommends
+3. If anything was flagged, the LLM reviews the invoice + issues and recommends
    `approve` / `ask_vendor` / `reject`, with questions for the vendor.
 4. The invoice is saved to SQLite so later duplicates are caught.
 
 **Design rule: rules decide, the LLM explains.** Anything with an exact answer
 (math, tax slabs, GSTIN checksum, dates, duplicates) is checked by code: free,
-instant and never hallucinates. Claude is used only where judgment is needed,
+instant and never hallucinates. The LLM is used only where judgment is needed,
 and clean invoices never reach it.
+
+## LLM providers
+
+The agents never call an LLM directly: they go through `llm.py`, which supports
+two providers. Pick one with `LLM_PROVIDER` in `.env`; no code changes needed.
+
+| Provider | Cost | Key |
+|----------|------|-----|
+| `gemini` (default) | Free tier (rate-limited) | Free key from [Google AI Studio](https://aistudio.google.com/apikey) |
+| `claude` | Paid API credits | [Claude Console](https://platform.claude.com) |
+
+On Gemini's free tier, Google may use your prompts to improve its models, so
+use sample invoices, not real financial documents.
 
 ## Setup
 
@@ -46,7 +59,7 @@ and clean invoices never reach it.
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-copy .env.example .env      # then put your API key in .env
+copy .env.example .env      # then put your Gemini key in .env
 ```
 
 ## Run
@@ -76,11 +89,11 @@ python -m pytest
 |------|--------------|
 | `app.py` | Streamlit web UI: pick or upload an invoice, watch the agents run, see results and history |
 | `pipeline.py` | Runs the agents in order; shared by the UI and the CLI |
-| `agents/extractor.py` | Agent 1: file → `Invoice` using Claude structured outputs |
+| `agents/extractor.py` | Agent 1: file → `Invoice` using LLM structured outputs |
 | `agents/validator.py` | Agent 2: rule checks + LLM review → `ValidationReport` |
 | `models.py` | Pydantic schemas: the data contract between agents |
-| `llm.py` | One shared function for structured Claude calls (stop-reason checks, fallback) |
-| `config.py` | Loads `.env`, model name, API client |
+| `llm.py` | One shared function for structured LLM calls; translates to Gemini or Claude and unifies their errors |
+| `config.py` | Loads `.env`: provider, model names, API keys |
 | `db.py` | SQLite store of processed invoices (duplicate checks, history) |
 | `run_pipeline.py` | Command-line runner for the full pipeline |
 | `run_extractor.py` | Command-line runner for the Extractor alone |

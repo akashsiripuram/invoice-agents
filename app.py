@@ -6,18 +6,16 @@ Streamlit re-runs this whole script top to bottom on every click, so the
 latest result is kept in st.session_state between runs.
 """
 
-import os
 import tempfile
 from pathlib import Path
 
-import anthropic
 import pandas as pd
 import streamlit as st
 
+import config
 import db
-from agents.extractor import ExtractionError
 from agents.validator import TOLERANCE
-from config import MODEL
+from llm import LLMAuthError, LLMConnectionError, LLMError, LLMRateLimitError
 from models import Invoice, ValidationReport
 from pipeline import process_file, process_invoice
 
@@ -41,7 +39,7 @@ STATUS_STYLE = {
 ACTION_LABEL = {"approve": "✅ Approve", "ask_vendor": "✉️ Ask vendor", "reject": "⛔ Reject"}
 
 st.set_page_config(page_title="Invoice Agents", page_icon="🧾", layout="wide")
-has_key = bool(os.getenv("ANTHROPIC_API_KEY"))
+has_key = config.has_api_key()
 
 
 # ---------------------------------------------------------------------------
@@ -51,17 +49,17 @@ has_key = bool(os.getenv("ANTHROPIC_API_KEY"))
 with st.sidebar:
     st.header("Settings")
     if has_key:
-        st.success(f"API key found\n\nModel: `{MODEL}`")
+        st.success(f"API key found\n\nModel: `{config.active_model()}`")
     else:
         st.warning(
-            "No API key found. Add `ANTHROPIC_API_KEY` to your `.env` file "
+            f"No API key found. Add `{config.key_name()}` to your `.env` file "
             "to process real invoices. Demo mode works without one."
         )
     use_llm = st.toggle(
         "LLM review of flagged invoices",
         value=has_key,
         disabled=not has_key,
-        help="When rules flag an invoice, Claude explains the cause and recommends an action.",
+        help="When rules flag an invoice, the LLM explains the cause and recommends an action.",
     )
     st.divider()
     st.caption(
@@ -114,27 +112,27 @@ def run_pipeline(source: str, payload) -> None:
                 st.write("2. Validator: running rule checks" + (" + LLM review" if use_llm else ""))
                 report = process_invoice(invoice, use_llm=use_llm)
             else:
-                st.write("1. Extractor: Claude is reading the invoice...")
+                st.write("1. Extractor: the LLM is reading the invoice...")
                 st.write("2. Validator: rule checks" + (", then LLM review if flagged" if use_llm else ""))
                 if source == "upload":
                     invoice, report = run_on_upload(payload)
                 else:
                     invoice, report = process_file(payload, use_llm=use_llm)
-        except ExtractionError as e:
-            status.update(label="Extraction failed", state="error")
+        except LLMAuthError as e:
+            status.update(label="API key problem", state="error")
             st.error(str(e))
             return
-        except anthropic.AuthenticationError:
-            status.update(label="Invalid API key", state="error")
-            st.error("Check ANTHROPIC_API_KEY in your .env file.")
+        except LLMRateLimitError as e:
+            status.update(label="Rate limit reached", state="error")
+            st.error(str(e))
             return
-        except anthropic.APIConnectionError:
+        except LLMConnectionError as e:
             status.update(label="Network error", state="error")
-            st.error("Could not reach the Claude API. Check your internet connection.")
+            st.error(str(e))
             return
-        except anthropic.APIStatusError as e:
-            status.update(label="API error", state="error")
-            st.error(f"API error {e.status_code}: {e.message}")
+        except LLMError as e:
+            status.update(label="Extraction failed", state="error")
+            st.error(str(e))
             return
         status.update(label="Agents finished", state="complete", expanded=False)
 

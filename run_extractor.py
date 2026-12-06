@@ -8,9 +8,8 @@ Usage:
 import sys
 from pathlib import Path
 
-import anthropic
-
-from agents.extractor import ExtractionError, extract_invoice
+from agents.extractor import extract_invoice
+from llm import LLMAuthError, LLMConnectionError, LLMError, LLMRateLimitError
 
 SUPPORTED = {".pdf", ".txt", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
 OUTPUT_DIR = Path("output")
@@ -28,18 +27,10 @@ def main() -> None:
         print(f"\n=== {path.name} ===")
         try:
             invoice = extract_invoice(path)
-        except ExtractionError as e:
+        except (LLMAuthError, LLMRateLimitError, LLMConnectionError) as e:
+            sys.exit(str(e))  # these affect every file, so stop
+        except LLMError as e:
             print(f"  FAILED: {e}")
-            continue
-        except anthropic.AuthenticationError:
-            sys.exit("Invalid API key. Check ANTHROPIC_API_KEY in your .env file.")
-        except anthropic.RateLimitError:
-            print("  Rate limited. Wait a minute and try again.")
-            continue
-        except anthropic.APIConnectionError:
-            sys.exit("Network error. Check your internet connection.")
-        except anthropic.APIStatusError as e:
-            print(f"  API error {e.status_code}: {e.message}")
             continue
 
         print(f"  Vendor : {invoice.vendor_name}")

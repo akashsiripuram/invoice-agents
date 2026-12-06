@@ -1,20 +1,39 @@
 """Shared settings for every agent.
 
-Keeping the client and model name in one place means that when you
-change the model, every agent picks it up.
+Everything comes from the .env file, so switching LLM provider or model is a
+one-line change there, with no code changes.
 """
 
 import os
 
-import anthropic
 from dotenv import load_dotenv
 
-# Reads ANTHROPIC_API_KEY (and anything else) from the .env file.
+# Reads the .env file into environment variables.
 load_dotenv()
 
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
+# Which LLM service the agents use: "gemini" (free tier) or "claude" (paid API).
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
 
 
-def get_client() -> anthropic.Anthropic:
-    """Create the Claude client. It reads ANTHROPIC_API_KEY from the environment."""
-    return anthropic.Anthropic()
+def has_api_key() -> bool:
+    """True if the key for the selected provider is set."""
+    if LLM_PROVIDER == "gemini":
+        return bool(GEMINI_API_KEY)
+    if LLM_PROVIDER == "claude":
+        return bool(ANTHROPIC_API_KEY)
+    return False
+
+
+def active_model() -> str:
+    return GEMINI_MODEL if LLM_PROVIDER == "gemini" else CLAUDE_MODEL
+
+
+def key_name() -> str:
+    """Name of the .env variable the selected provider needs."""
+    return "GEMINI_API_KEY" if LLM_PROVIDER == "gemini" else "ANTHROPIC_API_KEY"
