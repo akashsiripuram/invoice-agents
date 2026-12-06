@@ -1,0 +1,32 @@
+{
+  "vendor_name": "BrightLeaf Office Supplies Pvt Ltd",
+  "vendor_gstin": "36AABCB1234F1Z9",
+  "invoice_number": "BL-2026-0412",
+  "invoice_date": "2026-11-18",
+  "due_date": "2026-12-18",
+  "currency": "INR",
+  "line_items": [
+    {
+      "description": "A4 Paper Ream (500 sheets)",
+      "quantity": 10.0,
+      "unit_price": 280.0,
+      "amount": 2800.0
+    },
+    {
+      "description": "Ball Pens (box of 50)",
+      "quantity": 4.0,
+      "unit_price": 450.0,
+      "amount": 1800.0
+    },
+    {
+      "description": "Stapler Heavy Duty",
+      "quantity": 2.0,
+      "unit_price": 650.0,
+      "amount": 1300.0
+    }
+  ],
+  "subtotal": 5900.0,
+  "tax_amount": 1062.0,
+  "total": 6962.0,
+  "notes": null
+}

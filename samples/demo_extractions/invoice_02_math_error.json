@@ -1,0 +1,32 @@
+{
+  "vendor_name": "CloudNest Software Solutions",
+  "vendor_gstin": "29AAGCC5678K1ZZ",
+  "invoice_number": "CN/INV/2026/889",
+  "invoice_date": "2026-11-02",
+  "due_date": "2026-11-17",
+  "currency": "INR",
+  "line_items": [
+    {
+      "description": "Team Plan - Monthly Subscription",
+      "quantity": 12.0,
+      "unit_price": 1200.0,
+      "amount": 14400.0
+    },
+    {
+      "description": "Extra Storage 100 GB",
+      "quantity": 3.0,
+      "unit_price": 500.0,
+      "amount": 1800.0
+    },
+    {
+      "description": "Onboarding Support (one-time)",
+      "quantity": 1.0,
+      "unit_price": 5000.0,
+      "amount": 5000.0
+    }
+  ],
+  "subtotal": 21200.0,
+  "tax_amount": 3816.0,
+  "total": 25016.0,
+  "notes": null
+}

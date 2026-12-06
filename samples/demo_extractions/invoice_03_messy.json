@@ -1,0 +1,38 @@
+{
+  "vendor_name": "Ravi's Catering & Events",
+  "vendor_gstin": null,
+  "invoice_number": "77",
+  "invoice_date": "2026-11-25",
+  "due_date": "2026-12-02",
+  "currency": "INR",
+  "line_items": [
+    {
+      "description": "Veg meals",
+      "quantity": 25.0,
+      "unit_price": 180.0,
+      "amount": 4500.0
+    },
+    {
+      "description": "Sweet box",
+      "quantity": 25.0,
+      "unit_price": 60.0,
+      "amount": 1500.0
+    },
+    {
+      "description": "Water bottles (1 crate)",
+      "quantity": 1.0,
+      "unit_price": 240.0,
+      "amount": 240.0
+    },
+    {
+      "description": "Delivery charge",
+      "quantity": 1.0,
+      "unit_price": 300.0,
+      "amount": 300.0
+    }
+  ],
+  "subtotal": 6540.0,
+  "tax_amount": 0.0,
+  "total": 6540.0,
+  "notes": "Handwritten-style bill: no GSTIN, phone number partly masked; due date inferred from 'within 7 days'."
+}

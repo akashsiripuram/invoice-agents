@@ -13,9 +13,32 @@ accounts team does today.
 | 3 | Categorizer | Assigns expense category, flags anomalies | ⏳ Next |
 | 4 | Communicator | Drafts vendor emails or saves to the database | ⏳ |
 
+## How it works
+
 ```
-invoice file -> [Extractor] -> Invoice JSON -> [Validator] -> [Categorizer] -> [Communicator]
+ invoice file (PDF / image / text)
+        │
+        ▼
+ ┌──────────────┐   Invoice    ┌─────────────────────────────┐  ValidationReport
+ │ 1. Extractor │ ───────────▶ │ 2. Validator                │ ─────────────────▶ saved to invoices.db
+ │  (Claude)    │  (Pydantic)  │  a) Python rule checks      │                    shown in UI / CLI
+ └──────────────┘              │  b) Claude review, only if  │
+                               │     a rule flagged something│
+                               └─────────────────────────────┘
 ```
+
+1. **Extractor** sends the file to Claude with a strict schema (`Invoice` in `models.py`).
+   Claude must return JSON matching it, copying numbers exactly as printed.
+2. **Validator** runs plain-Python rules. They alone set the status:
+   errors → `failed`, only warnings → `needs_review`, nothing → `passed`.
+3. If anything was flagged, Claude reviews the invoice + issues and recommends
+   `approve` / `ask_vendor` / `reject`, with questions for the vendor.
+4. The invoice is saved to SQLite so later duplicates are caught.
+
+**Design rule: rules decide, the LLM explains.** Anything with an exact answer
+(math, tax slabs, GSTIN checksum, dates, duplicates) is checked by code: free,
+instant and never hallucinates. Claude is used only where judgment is needed,
+and clean invoices never reach it.
 
 ## Setup
 
@@ -28,37 +51,39 @@ copy .env.example .env      # then put your API key in .env
 
 ## Run
 
+**Web UI** (opens in your browser; has a demo mode that needs no API key):
+```powershell
+streamlit run app.py
+```
+
+**Command line:**
 ```powershell
 python run_pipeline.py --reset           # extract + validate everything in samples/
 python run_pipeline.py my_invoice.pdf    # specific files
 python run_pipeline.py --no-llm          # rule checks only, no LLM review
 python run_pipeline.py --skip-extract    # re-validate saved output/*.json
 python run_extractor.py                  # Extractor alone
-python -m pytest                         # offline unit tests (no API key needed)
 ```
 
-Results are saved to `output/<name>.json` (invoice) and `output/<name>.report.json` (validation).
-Processed invoices are remembered in `invoices.db` for duplicate detection.
-
-## Design: rules decide, the LLM explains
-
-The Validator checks everything with an exact answer (math, tax slabs, GSTIN
-checksum, dates, duplicates) in plain Python, and those checks alone set the status.
-Claude is called only for invoices that were flagged, to explain the likely cause,
-recommend approve / ask_vendor / reject, and draft questions for the vendor.
-Clean invoices never reach the LLM.
+**Tests** (offline, no API key needed):
+```powershell
+python -m pytest
+```
 
 ## Project layout
 
-```
-config.py            shared client + model setting
-models.py            Invoice schema: the contract between agents
-llm.py               shared structured-output call used by every agent
-db.py                SQLite store of processed invoices
-agents/extractor.py  Agent 1
-agents/validator.py  Agent 2
-run_pipeline.py      runs the agents in order
-run_extractor.py     runs the Extractor alone
-tests/               offline unit tests
-samples/             test invoices: clean, math error, messy, duplicate
-```
+| File | What it does |
+|------|--------------|
+| `app.py` | Streamlit web UI: pick or upload an invoice, watch the agents run, see results and history |
+| `pipeline.py` | Runs the agents in order; shared by the UI and the CLI |
+| `agents/extractor.py` | Agent 1: file → `Invoice` using Claude structured outputs |
+| `agents/validator.py` | Agent 2: rule checks + LLM review → `ValidationReport` |
+| `models.py` | Pydantic schemas: the data contract between agents |
+| `llm.py` | One shared function for structured Claude calls (stop-reason checks, fallback) |
+| `config.py` | Loads `.env`, model name, API client |
+| `db.py` | SQLite store of processed invoices (duplicate checks, history) |
+| `run_pipeline.py` | Command-line runner for the full pipeline |
+| `run_extractor.py` | Command-line runner for the Extractor alone |
+| `samples/` | Test invoices: clean, math error, messy, duplicate |
+| `samples/demo_extractions/` | Pre-saved Extractor output used by the UI's demo mode |
+| `tests/` | Offline unit tests for the Validator |

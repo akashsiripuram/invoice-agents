@@ -1,0 +1,273 @@
+"""Web UI for the invoice agent pipeline.
+
+Run with:  streamlit run app.py
+
+Streamlit re-runs this whole script top to bottom on every click, so the
+latest result is kept in st.session_state between runs.
+"""
+
+import os
+import tempfile
+from pathlib import Path
+
+import anthropic
+import pandas as pd
+import streamlit as st
+
+import db
+from agents.extractor import ExtractionError
+from agents.validator import TOLERANCE
+from config import MODEL
+from models import Invoice, ValidationReport
+from pipeline import process_file, process_invoice
+
+SAMPLES_DIR = Path("samples")
+DEMO_DIR = SAMPLES_DIR / "demo_extractions"
+SUPPORTED = ["pdf", "txt", "png", "jpg", "jpeg", "webp", "gif"]
+
+# Every agent in the plan. Flip `built` to True as each one is added.
+AGENTS = [
+    ("Extractor", "Reads the invoice", True),
+    ("Validator", "Checks math, tax, GSTIN, duplicates", True),
+    ("Categorizer", "Expense category + anomalies", False),
+    ("Communicator", "Vendor email or save", False),
+]
+
+STATUS_STYLE = {
+    "passed": ("success", "✅ Passed: safe to pay"),
+    "needs_review": ("warning", "⚠️ Needs review: warnings found"),
+    "failed": ("error", "❌ Failed: errors must be fixed before paying"),
+}
+ACTION_LABEL = {"approve": "✅ Approve", "ask_vendor": "✉️ Ask vendor", "reject": "⛔ Reject"}
+
+st.set_page_config(page_title="Invoice Agents", page_icon="🧾", layout="wide")
+has_key = bool(os.getenv("ANTHROPIC_API_KEY"))
+
+
+# ---------------------------------------------------------------------------
+# Sidebar: settings
+# ---------------------------------------------------------------------------
+
+with st.sidebar:
+    st.header("Settings")
+    if has_key:
+        st.success(f"API key found\n\nModel: `{MODEL}`")
+    else:
+        st.warning(
+            "No API key found. Add `ANTHROPIC_API_KEY` to your `.env` file "
+            "to process real invoices. Demo mode works without one."
+        )
+    use_llm = st.toggle(
+        "LLM review of flagged invoices",
+        value=has_key,
+        disabled=not has_key,
+        help="When rules flag an invoice, Claude explains the cause and recommends an action.",
+    )
+    st.divider()
+    st.caption(
+        "Processed invoices are remembered for duplicate detection, so processing "
+        "the same invoice twice is flagged as a duplicate."
+    )
+    if st.button("Clear processed history", width="stretch"):
+        db.reset()
+        st.session_state.pop("result", None)
+        st.toast("History cleared")
+
+
+# ---------------------------------------------------------------------------
+# Header: the agent pipeline
+# ---------------------------------------------------------------------------
+
+st.title("🧾 Invoice Processing Agents")
+st.caption("A team of AI agents that reads, checks and acts on invoices, replacing manual accounts-payable work.")
+
+cols = st.columns(len(AGENTS))
+for i, (col, (name, job, built)) in enumerate(zip(cols, AGENTS)):
+    with col.container(border=True):
+        st.markdown(f"**{i + 1}. {name}** {'✅' if built else '⏳'}")
+        st.caption(job if built else f"{job} (coming soon)")
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def run_on_upload(uploaded) -> tuple[Invoice, ValidationReport]:
+    suffix = Path(uploaded.name).suffix
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        tmp.write(uploaded.getvalue())
+        tmp_path = Path(tmp.name)
+    try:
+        return process_file(tmp_path, use_llm=use_llm)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+def run_pipeline(source: str, payload) -> None:
+    """Run the agents with a live progress box and store the result."""
+    with st.status("Running agents...", expanded=True) as status:
+        try:
+            if source == "demo":
+                st.write("1. Extractor: loading saved demo extraction (no API call)")
+                invoice = Invoice.model_validate_json(payload.read_text(encoding="utf-8"))
+                st.write("2. Validator: running rule checks" + (" + LLM review" if use_llm else ""))
+                report = process_invoice(invoice, use_llm=use_llm)
+            else:
+                st.write("1. Extractor: Claude is reading the invoice...")
+                st.write("2. Validator: rule checks" + (", then LLM review if flagged" if use_llm else ""))
+                if source == "upload":
+                    invoice, report = run_on_upload(payload)
+                else:
+                    invoice, report = process_file(payload, use_llm=use_llm)
+        except ExtractionError as e:
+            status.update(label="Extraction failed", state="error")
+            st.error(str(e))
+            return
+        except anthropic.AuthenticationError:
+            status.update(label="Invalid API key", state="error")
+            st.error("Check ANTHROPIC_API_KEY in your .env file.")
+            return
+        except anthropic.APIConnectionError:
+            status.update(label="Network error", state="error")
+            st.error("Could not reach the Claude API. Check your internet connection.")
+            return
+        except anthropic.APIStatusError as e:
+            status.update(label="API error", state="error")
+            st.error(f"API error {e.status_code}: {e.message}")
+            return
+        status.update(label="Agents finished", state="complete", expanded=False)
+
+    st.session_state["result"] = (invoice, report)
+
+
+def line_items_table(invoice: Invoice) -> pd.DataFrame:
+    rows = []
+    for item in invoice.line_items:
+        expected = item.quantity * item.unit_price
+        rows.append({
+            "OK": "✅" if abs(expected - item.amount) <= TOLERANCE else "❌",
+            "Description": item.description,
+            "Qty": item.quantity,
+            "Unit price": item.unit_price,
+            "Printed": item.amount,
+            "Qty × price": expected,
+        })
+    return pd.DataFrame(rows)
+
+
+def show_result(invoice: Invoice, report: ValidationReport) -> None:
+    kind, label = STATUS_STYLE[report.status]
+    getattr(st, kind)(f"**{label}**")
+
+    left, right = st.columns([1, 1], gap="large")
+
+    with left:
+        st.subheader("1 · Extracted data")
+        st.markdown(f"#### {invoice.vendor_name}")
+        st.markdown(
+            f"**Invoice #** {invoice.invoice_number} &nbsp;·&nbsp; "
+            f"**GSTIN** {invoice.vendor_gstin or '—'}  \n"
+            f"**Date** {invoice.invoice_date or '—'} &nbsp;·&nbsp; "
+            f"**Due** {invoice.due_date or '—'}"
+        )
+        t1, t2, t3 = st.columns(3)
+        t1.metric(f"Subtotal ({invoice.currency})", f"{invoice.subtotal:,.2f}")
+        t2.metric(f"Tax ({invoice.currency})", f"{invoice.tax_amount:,.2f}")
+        t3.metric(f"Total ({invoice.currency})", f"{invoice.total:,.2f}")
+        if invoice.notes:
+            st.info(f"**Extractor note:** {invoice.notes}")
+
+    with right:
+        st.subheader("2 · Validation")
+        if not report.issues:
+            st.success("All rule checks passed. No LLM call was needed.")
+        for issue in report.issues:
+            box = st.error if issue.severity == "error" else st.warning
+            box(f"**{issue.code}** · `{issue.field}`\n\n{issue.message}")
+
+        if report.review:
+            r = report.review
+            with st.container(border=True):
+                st.markdown(f"#### 🤖 LLM review: {ACTION_LABEL[r.recommended_action]}")
+                st.markdown(f"**Likely cause:** {r.likely_cause}")
+                st.write(r.explanation)
+                if r.questions_for_vendor:
+                    st.markdown("**Questions for the vendor:**")
+                    for q in r.questions_for_vendor:
+                        st.markdown(f"- {q}")
+        elif report.issues and not use_llm:
+            st.caption("Turn on LLM review in the sidebar to get an explanation and a recommended action.")
+
+    st.markdown("**Line items** (✅ = quantity × unit price matches the printed amount)")
+    money = st.column_config.NumberColumn(format="%.2f")
+    st.dataframe(
+        line_items_table(invoice),
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "OK": st.column_config.TextColumn(width="small"),
+            "Unit price": money,
+            "Printed": money,
+            "Qty × price": money,
+        },
+    )
+
+    with st.expander("Raw JSON passed between agents"):
+        c1, c2 = st.columns(2)
+        c1.markdown("**Extractor → Validator** (`Invoice`)")
+        c1.json(invoice.model_dump())
+        c2.markdown("**Validator output** (`ValidationReport`)")
+        c2.json(report.model_dump())
+
+
+# ---------------------------------------------------------------------------
+# Main tabs
+# ---------------------------------------------------------------------------
+
+process_tab, history_tab = st.tabs(["Process an invoice", "History"])
+
+with process_tab:
+    options = ["Demo (no API key needed)", "Sample invoice", "Upload your own"]
+    source_label = st.radio("Invoice source", options, horizontal=True, index=0 if not has_key else 1)
+
+    if source_label == options[0]:
+        demo_files = sorted(DEMO_DIR.glob("*.json"))
+        choice = st.selectbox("Demo invoice", demo_files, format_func=lambda p: p.stem)
+        st.caption("Uses a pre-saved Extractor result, so only the Validator runs.")
+        if st.button("Run agents", type="primary"):
+            run_pipeline("demo", choice)
+
+    elif source_label == options[1]:
+        sample_files = sorted(p for p in SAMPLES_DIR.iterdir() if p.suffix.lstrip(".") in SUPPORTED)
+        choice = st.selectbox("Sample invoice", sample_files, format_func=lambda p: p.name)
+        with st.expander("Preview invoice text"):
+            if choice.suffix == ".txt":
+                st.code(choice.read_text(encoding="utf-8"), language=None)
+        if st.button("Run agents", type="primary", disabled=not has_key):
+            run_pipeline("sample", choice)
+
+    else:
+        uploaded = st.file_uploader("Invoice file", type=SUPPORTED)
+        if st.button("Run agents", type="primary", disabled=not (has_key and uploaded)):
+            run_pipeline("upload", uploaded)
+
+    if not has_key and source_label != options[0]:
+        st.info("Add your API key to `.env` and restart the app to process real invoices.")
+
+    if "result" in st.session_state:
+        st.divider()
+        show_result(*st.session_state["result"])
+
+with history_tab:
+    rows = db.list_invoices()
+    if not rows:
+        st.info("No invoices processed yet.")
+    else:
+        df = pd.DataFrame(rows)
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Passed", int((df["status"] == "passed").sum()))
+        c2.metric("Needs review", int((df["status"] == "needs_review").sum()))
+        c3.metric("Failed", int((df["status"] == "failed").sum()))
+        df.columns = ["Processed at (UTC)", "Vendor", "Invoice #", "Invoice date", "Total", "Status"]
+        st.dataframe(df, hide_index=True, width="stretch")
