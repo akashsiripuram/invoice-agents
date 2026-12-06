@@ -41,6 +41,14 @@ ACTION_LABEL = {"approve": "✅ Approve", "ask_vendor": "✉️ Ask vendor", "re
 st.set_page_config(page_title="Invoice Agents", page_icon="🧾", layout="wide")
 has_key = config.has_api_key()
 
+PROVIDER_INFO = {
+    "gemini": ("Gemini", "Free tier", "https://aistudio.google.com/apikey"),
+    "claude": ("Claude", "Paid API", "https://platform.claude.com"),
+}
+provider_name, provider_plan, key_url = PROVIDER_INFO.get(
+    config.LLM_PROVIDER, (config.LLM_PROVIDER, "Unknown", "")
+)
+
 
 # ---------------------------------------------------------------------------
 # Sidebar: settings
@@ -48,13 +56,21 @@ has_key = config.has_api_key()
 
 with st.sidebar:
     st.header("Settings")
+    with st.container(border=True):
+        st.markdown(f"**LLM provider:** {provider_name} · {provider_plan}")
+        st.markdown(f"**Model:** `{config.active_model()}`")
+        st.caption("Change `LLM_PROVIDER` in `.env` to switch providers.")
     if has_key:
-        st.success(f"API key found\n\nModel: `{config.active_model()}`")
+        st.success("API key found")
     else:
         st.warning(
             f"No API key found. Add `{config.key_name()}` to your `.env` file "
             "to process real invoices. Demo mode works without one."
         )
+        if key_url:
+            st.markdown(f"[Get a {provider_name} API key]({key_url})")
+    if config.LLM_PROVIDER == "gemini":
+        st.caption("Free tier: Google may use prompts to improve its models. Use sample invoices only.")
     use_llm = st.toggle(
         "LLM review of flagged invoices",
         value=has_key,
@@ -112,7 +128,7 @@ def run_pipeline(source: str, payload) -> None:
                 st.write("2. Validator: running rule checks" + (" + LLM review" if use_llm else ""))
                 report = process_invoice(invoice, use_llm=use_llm)
             else:
-                st.write("1. Extractor: the LLM is reading the invoice...")
+                st.write(f"1. Extractor: {provider_name} is reading the invoice...")
                 st.write("2. Validator: rule checks" + (", then LLM review if flagged" if use_llm else ""))
                 if source == "upload":
                     invoice, report = run_on_upload(payload)
@@ -187,7 +203,7 @@ def show_result(invoice: Invoice, report: ValidationReport) -> None:
         if report.review:
             r = report.review
             with st.container(border=True):
-                st.markdown(f"#### 🤖 LLM review: {ACTION_LABEL[r.recommended_action]}")
+                st.markdown(f"#### 🤖 {provider_name} review: {ACTION_LABEL[r.recommended_action]}")
                 st.markdown(f"**Likely cause:** {r.likely_cause}")
                 st.write(r.explanation)
                 if r.questions_for_vendor:
