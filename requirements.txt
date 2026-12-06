@@ -1,0 +1,6 @@
+anthropic>=2.16.0
+pydantic>=2.0
+python-dotenv>=1.0
+
+# development
+pytest>=8.0

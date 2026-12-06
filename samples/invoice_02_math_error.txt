@@ -1,0 +1,17 @@
+CloudNest Software Solutions
+GSTIN 29AAGCC5678K1ZZ  |  Bengaluru, Karnataka
+
+INVOICE #CN/INV/2026/889
+Invoice Date: 02/11/2026
+Payment Terms: Net 15
+
+Item                                Qty    Unit Price    Line Total
+Team Plan - Monthly Subscription     12      1,200.00     14,400.00
+Extra Storage 100 GB                  3        500.00      1,800.00
+Onboarding Support (one-time)         1      5,000.00      5,000.00
+
+Subtotal                                                 21,200.00
+IGST 18%                                                  3,816.00
+Grand Total (INR)                                        25,016.00
+
+Thank you for your business!
