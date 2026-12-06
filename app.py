@@ -16,7 +16,7 @@ import config
 import db
 from agents.validator import TOLERANCE
 from llm import LLMAuthError, LLMConnectionError, LLMError, LLMRateLimitError
-from models import Invoice, ValidationReport
+from models import Invoice, PipelineResult, ValidationReport
 from pipeline import process_file, process_invoice
 
 SAMPLES_DIR = Path("samples")
@@ -107,7 +107,7 @@ for i, (col, (name, job, built)) in enumerate(zip(cols, AGENTS)):
 # ---------------------------------------------------------------------------
 
 
-def run_on_upload(uploaded) -> tuple[Invoice, ValidationReport]:
+def run_on_upload(uploaded) -> PipelineResult:
     suffix = Path(uploaded.name).suffix
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         tmp.write(uploaded.getvalue())
@@ -126,14 +126,14 @@ def run_pipeline(source: str, payload) -> None:
                 st.write("1. Extractor: loading saved demo extraction (no API call)")
                 invoice = Invoice.model_validate_json(payload.read_text(encoding="utf-8"))
                 st.write("2. Validator: running rule checks" + (" + LLM review" if use_llm else ""))
-                report = process_invoice(invoice, use_llm=use_llm)
+                result = process_invoice(invoice, use_llm=use_llm)
             else:
                 st.write(f"1. Extractor: {provider_name} is reading the invoice...")
                 st.write("2. Validator: rule checks" + (", then LLM review if flagged" if use_llm else ""))
                 if source == "upload":
-                    invoice, report = run_on_upload(payload)
+                    result = run_on_upload(payload)
                 else:
-                    invoice, report = process_file(payload, use_llm=use_llm)
+                    result = process_file(payload, use_llm=use_llm)
         except LLMAuthError as e:
             status.update(label="API key problem", state="error")
             st.error(str(e))
@@ -152,7 +152,7 @@ def run_pipeline(source: str, payload) -> None:
             return
         status.update(label="Agents finished", state="complete", expanded=False)
 
-    st.session_state["result"] = (invoice, report)
+    st.session_state["result"] = (result.invoice, result.validation)
 
 
 def line_items_table(invoice: Invoice) -> pd.DataFrame:

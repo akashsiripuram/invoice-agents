@@ -1,7 +1,8 @@
 """A tiny SQLite store of processed invoices.
 
-The Validator reads it to spot duplicates; the pipeline writes to it after
-each invoice is processed. Later, the Communicator agent will use it too.
+The Validator reads it to spot duplicates, the Categorizer reads it to learn
+each vendor's category and spot unusual amounts or prices, and the pipeline
+writes to it after each invoice is processed.
 """
 
 import sqlite3
@@ -30,6 +31,11 @@ def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
         )
         """
     )
+    # Columns added later (Categorizer). Add them to databases created earlier.
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(invoices)")}
+    for column in ("category", "category_source"):
+        if column not in existing:
+            conn.execute(f"ALTER TABLE invoices ADD COLUMN {column} TEXT")
     return conn
 
 
@@ -48,12 +54,42 @@ def find_similar(invoice: Invoice, db_path: Path = DB_PATH) -> list[sqlite3.Row]
         ).fetchall()
 
 
-def save_invoice(invoice: Invoice, status: str, db_path: Path = DB_PATH) -> None:
+def vendor_history(invoice: Invoice, db_path: Path = DB_PATH) -> list[Invoice]:
+    """Earlier invoices from the same vendor, oldest first."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT data_json FROM invoices WHERE vendor_key = ? ORDER BY id",
+            (vendor_key(invoice),),
+        ).fetchall()
+    return [Invoice.model_validate_json(row["data_json"]) for row in rows]
+
+
+def known_category(invoice: Invoice, db_path: Path = DB_PATH) -> str | None:
+    """The category this vendor got last time, if it was a real one."""
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            """SELECT category FROM invoices
+               WHERE vendor_key = ? AND category IS NOT NULL
+                 AND category NOT IN ('Other', 'Uncategorized')
+               ORDER BY id DESC LIMIT 1""",
+            (vendor_key(invoice),),
+        ).fetchone()
+    return row["category"] if row else None
+
+
+def save_invoice(
+    invoice: Invoice,
+    status: str,
+    category: str | None = None,
+    category_source: str | None = None,
+    db_path: Path = DB_PATH,
+) -> None:
     with _connect(db_path) as conn:
         conn.execute(
             """INSERT INTO invoices
-               (vendor_key, vendor_name, invoice_number, invoice_date, total, status, data_json)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+               (vendor_key, vendor_name, invoice_number, invoice_date, total, status,
+                data_json, category, category_source)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 vendor_key(invoice),
                 invoice.vendor_name,
@@ -62,6 +98,8 @@ def save_invoice(invoice: Invoice, status: str, db_path: Path = DB_PATH) -> None
                 invoice.total,
                 status,
                 invoice.model_dump_json(),
+                category,
+                category_source,
             ),
         )
 

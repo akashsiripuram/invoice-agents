@@ -130,14 +130,14 @@ def test_old_invoice_is_warning(db_path):
 
 def test_exact_duplicate(db_path):
     inv = make_invoice()
-    db.save_invoice(inv, "passed", db_path)
+    db.save_invoice(inv, "passed", db_path=db_path)
     report = check(make_invoice(invoice_number="bl-2026-0412"), db_path)  # case differs
     assert "DUPLICATE" in codes(report)
     assert report.status == "failed"
 
 
 def test_possible_duplicate_with_new_number(db_path):
-    db.save_invoice(make_invoice(), "passed", db_path)
+    db.save_invoice(make_invoice(), "passed", db_path=db_path)
     report = check(make_invoice(invoice_number="BL-2026-0412-R"), db_path)
     assert "POSSIBLE_DUPLICATE" in codes(report)
 

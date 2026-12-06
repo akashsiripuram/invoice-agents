@@ -8,19 +8,27 @@ new agent is added, it gets one new line here.
 from pathlib import Path
 
 import db
+from agents.categorizer import categorize_invoice
 from agents.extractor import extract_invoice
 from agents.validator import validate_invoice
-from models import Invoice, ValidationReport
+from models import Invoice, PipelineResult
 
 
-def process_invoice(invoice: Invoice, use_llm: bool = True) -> ValidationReport:
+def process_invoice(invoice: Invoice, use_llm: bool = True, db_path: Path = db.DB_PATH) -> PipelineResult:
     """Run every agent after extraction, then remember the invoice."""
-    report = validate_invoice(invoice, use_llm=use_llm)  # Agent 2
-    db.save_invoice(invoice, report.status)
-    return report
+    validation = validate_invoice(invoice, use_llm=use_llm, db_path=db_path)  # Agent 2
+    category = categorize_invoice(invoice, use_llm=use_llm, db_path=db_path)  # Agent 3
+
+    final_status = validation.status
+    if final_status == "passed" and any(a.severity == "warning" for a in category.anomalies):
+        final_status = "needs_review"
+
+    # Save last, so agents compare against earlier invoices, not this one.
+    db.save_invoice(invoice, final_status, category.category, category.source, db_path=db_path)
+    return PipelineResult(invoice=invoice, validation=validation, category=category, final_status=final_status)
 
 
-def process_file(path: str | Path, use_llm: bool = True) -> tuple[Invoice, ValidationReport]:
+def process_file(path: str | Path, use_llm: bool = True) -> PipelineResult:
     """Full pipeline for one file: extract, then process."""
     invoice = extract_invoice(path)  # Agent 1
-    return invoice, process_invoice(invoice, use_llm=use_llm)
+    return process_invoice(invoice, use_llm=use_llm)

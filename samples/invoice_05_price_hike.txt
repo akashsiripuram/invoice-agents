@@ -1,0 +1,22 @@
+                         TAX INVOICE
+BrightLeaf Office Supplies Pvt Ltd
+Plot 14, Industrial Area, Hyderabad, Telangana 500032
+GSTIN: 36AABCB1234F1Z9
+
+Invoice No: BL-2026-0533            Date: 02/12/2026
+Due Date: 01/01/2027
+
+Bill To: Sample Traders, Secunderabad
+
+-------------------------------------------------------------
+Description                 Qty     Rate (INR)    Amount (INR)
+-------------------------------------------------------------
+A4 Paper Ream (500 sheets)   30        340.00       10,200.00
+Ball Pens (box of 50)         4        450.00        1,800.00
+-------------------------------------------------------------
+                                  Subtotal:         12,000.00
+                                  CGST @ 9%:         1,080.00
+                                  SGST @ 9%:         1,080.00
+                                  TOTAL:            14,160.00
+
+Amount in words: Fourteen Thousand One Hundred Sixty Rupees Only

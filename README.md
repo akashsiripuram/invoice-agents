@@ -10,8 +10,8 @@ accounts team does today.
 |---|-------|-----|--------|
 | 1 | Extractor | Reads the invoice and returns structured data | ✅ Done |
 | 2 | Validator | Rule checks (math, GST rate, GSTIN checksum, dates, duplicates) + LLM review of flagged invoices | ✅ Done |
-| 3 | Categorizer | Assigns expense category, flags anomalies | ⏳ Next |
-| 4 | Communicator | Drafts vendor emails or saves to the database | ⏳ |
+| 3 | Categorizer | Expense category, GST input-credit check, anomaly flags vs vendor history | ✅ Done |
+| 4 | Communicator | Drafts vendor emails or saves to the database | ⏳ Next |
 
 ## How it works
 
@@ -19,26 +19,35 @@ accounts team does today.
  invoice file (PDF / image / text)
         │
         ▼
- ┌──────────────┐   Invoice    ┌─────────────────────────────┐  ValidationReport
- │ 1. Extractor │ ───────────▶ │ 2. Validator                │ ─────────────────▶ saved to invoices.db
- │   (LLM)      │  (Pydantic)  │  a) Python rule checks      │                    shown in UI / CLI
- └──────────────┘              │  b) LLM review, only if     │
-                               │     a rule flagged something│
-                               └─────────────────────────────┘
+ ┌──────────────┐  Invoice  ┌──────────────────────────┐  ┌───────────────────────────┐
+ │ 1. Extractor │ ────────▶ │ 2. Validator             │  │ 3. Categorizer            │
+ │   (LLM)      │           │  a) Python rule checks   │  │  a) category: vendor      │
+ └──────────────┘           │  b) LLM review, only if  │  │     history → LLM →       │
+                            │     a rule flagged it    │  │     keywords              │
+                            └──────────────────────────┘  │  b) GST credit (rules)    │
+                                          │                │  c) anomalies vs history │
+                                          ▼                └───────────────────────────┘
+                              PipelineResult ──▶ saved to invoices.db, shown in UI / CLI
 ```
 
 1. **Extractor** sends the file to the LLM with a strict schema (`Invoice` in `models.py`).
    The LLM must return JSON matching it, copying numbers exactly as printed.
 2. **Validator** runs plain-Python rules. They alone set the status:
    errors → `failed`, only warnings → `needs_review`, nothing → `passed`.
-3. If anything was flagged, the LLM reviews the invoice + issues and recommends
+   If anything was flagged, the LLM explains it and recommends
    `approve` / `ask_vendor` / `reject`, with questions for the vendor.
-4. The invoice is saved to SQLite so later duplicates are caught.
+3. **Categorizer** picks an expense category, cheapest method first: the
+   vendor's earlier category (free), else the LLM, else keyword rules. It checks
+   whether the GST can be claimed (simplified Section 17(5) rules) and compares
+   the invoice with the vendor's history: amount spikes, unit-price increases,
+   new vendors, large amounts. Warning-level anomalies move a `passed` invoice
+   to `needs_review`.
+4. The invoice is saved to SQLite, so later duplicates and anomalies are caught.
 
 **Design rule: rules decide, the LLM explains.** Anything with an exact answer
-(math, tax slabs, GSTIN checksum, dates, duplicates) is checked by code: free,
-instant and never hallucinates. The LLM is used only where judgment is needed,
-and clean invoices never reach it.
+(math, tax slabs, GSTIN checksum, dates, duplicates, price changes) is checked
+by code: free, instant and never hallucinates. The LLM is used only where
+judgment is needed, and only when cheaper methods can't answer.
 
 ## LLM providers
 
@@ -91,12 +100,13 @@ python -m pytest
 | `pipeline.py` | Runs the agents in order; shared by the UI and the CLI |
 | `agents/extractor.py` | Agent 1: file → `Invoice` using LLM structured outputs |
 | `agents/validator.py` | Agent 2: rule checks + LLM review → `ValidationReport` |
+| `agents/categorizer.py` | Agent 3: category, GST credit, anomalies → `CategoryReport` |
 | `models.py` | Pydantic schemas: the data contract between agents |
 | `llm.py` | One shared function for structured LLM calls; translates to Gemini or Claude and unifies their errors |
 | `config.py` | Loads `.env`: provider, model names, API keys |
 | `db.py` | SQLite store of processed invoices (duplicate checks, history) |
 | `run_pipeline.py` | Command-line runner for the full pipeline |
 | `run_extractor.py` | Command-line runner for the Extractor alone |
-| `samples/` | Test invoices: clean, math error, messy, duplicate |
+| `samples/` | Test invoices: clean, math error, messy, duplicate, price hike |
 | `samples/demo_extractions/` | Pre-saved Extractor output used by the UI's demo mode |
-| `tests/` | Offline unit tests for the Validator |
+| `tests/` | Offline unit tests for the agents and pipeline (no API key needed) |

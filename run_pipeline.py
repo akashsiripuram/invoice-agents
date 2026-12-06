@@ -19,7 +19,7 @@ import config
 import db
 from agents.extractor import extract_invoice
 from llm import LLMAuthError, LLMConnectionError, LLMError, LLMRateLimitError
-from models import Invoice, ValidationReport
+from models import Invoice, PipelineResult
 from pipeline import process_invoice
 
 SUPPORTED = {".pdf", ".txt", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
@@ -55,26 +55,37 @@ def load_invoices(args) -> list[tuple[str, Invoice]]:
     return results
 
 
-def print_report(name: str, invoice: Invoice, report: ValidationReport) -> None:
+def print_report(name: str, result: PipelineResult) -> None:
+    invoice, report, cat = result.invoice, result.validation, result.category
     print(f"\n=== {name} ===")
     print(f"  {invoice.vendor_name} | #{invoice.invoice_number} | {invoice.currency} {invoice.total:,.2f}")
-    print(f"  Status: {STATUS_ICON[report.status]}")
+    print(f"  Status: {STATUS_ICON[result.final_status]}")
+
+    print("  Validation:")
+    if not report.issues:
+        print("    all checks passed")
     for issue in report.issues:
         print(f"    [{issue.severity.upper()}] {issue.code}: {issue.message}")
     if report.review:
         r = report.review
-        print(f"  Recommended action: {r.recommended_action.upper()}")
-        print(f"  Likely cause: {r.likely_cause}")
-        print(f"  {r.explanation}")
+        print(f"    Recommended action: {r.recommended_action.upper()}")
+        print(f"    Likely cause: {r.likely_cause}")
+        print(f"    {r.explanation}")
         for q in r.questions_for_vendor:
-            print(f"    ? {q}")
+            print(f"      ? {q}")
+
+    print("  Category:")
+    print(f"    {cat.category} (from {cat.source}, {cat.confidence} confidence): {cat.reason}")
+    print(f"    GST credit: {cat.itc_status.upper()}: {cat.itc_note}")
+    for a in cat.anomalies:
+        print(f"    [{a.severity.upper()}] {a.code}: {a.message}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Invoice agent pipeline")
     parser.add_argument("files", nargs="*", help="invoice files (default: samples/)")
     parser.add_argument("--reset", action="store_true", help="clear invoices.db before running")
-    parser.add_argument("--no-llm", action="store_true", help="skip the LLM review step")
+    parser.add_argument("--no-llm", action="store_true", help="no LLM calls after extraction (rules and keywords only)")
     parser.add_argument("--skip-extract", action="store_true", help="reuse output/*.json")
     args = parser.parse_args()
 
@@ -88,10 +99,10 @@ def main() -> None:
         invoices = load_invoices(args)
         counts = {"passed": 0, "needs_review": 0, "failed": 0}
         for name, invoice in invoices:
-            report = process_invoice(invoice, use_llm=not args.no_llm)
-            (OUTPUT_DIR / f"{name}.report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
-            print_report(name, invoice, report)
-            counts[report.status] += 1
+            result = process_invoice(invoice, use_llm=not args.no_llm)
+            (OUTPUT_DIR / f"{name}.report.json").write_text(result.model_dump_json(indent=2), encoding="utf-8")
+            print_report(name, result)
+            counts[result.final_status] += 1
     except (LLMAuthError, LLMRateLimitError, LLMConnectionError) as e:
         sys.exit(str(e))
 
