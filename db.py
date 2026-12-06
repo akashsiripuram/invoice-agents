@@ -66,6 +66,16 @@ def save_invoice(invoice: Invoice, status: str, db_path: Path = DB_PATH) -> None
         )
 
 
+def list_invoices(db_path: Path = DB_PATH) -> list[dict]:
+    """Every processed invoice, newest first (used by the UI's History tab)."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            """SELECT created_at, vendor_name, invoice_number, invoice_date, total, status
+               FROM invoices ORDER BY id DESC"""
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def reset(db_path: Path = DB_PATH) -> None:
     """Delete every stored invoice (handy while testing)."""
     with _connect(db_path) as conn:

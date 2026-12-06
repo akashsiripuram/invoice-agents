@@ -19,8 +19,8 @@ import anthropic
 
 import db
 from agents.extractor import ExtractionError, extract_invoice
-from agents.validator import validate_invoice
 from models import Invoice, ValidationReport
+from pipeline import process_invoice
 
 SUPPORTED = {".pdf", ".txt", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
 OUTPUT_DIR = Path("output")
@@ -85,8 +85,7 @@ def main() -> None:
         invoices = load_invoices(args)
         counts = {"passed": 0, "needs_review": 0, "failed": 0}
         for name, invoice in invoices:
-            report = validate_invoice(invoice, use_llm=not args.no_llm)
-            db.save_invoice(invoice, report.status)
+            report = process_invoice(invoice, use_llm=not args.no_llm)
             (OUTPUT_DIR / f"{name}.report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
             print_report(name, invoice, report)
             counts[report.status] += 1
