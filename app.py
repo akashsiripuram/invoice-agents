@@ -6,6 +6,7 @@ Streamlit re-runs this whole script top to bottom on every click, so the
 latest result is kept in st.session_state between runs.
 """
 
+import json
 import tempfile
 import urllib.parse
 from pathlib import Path
@@ -21,6 +22,7 @@ from models import Invoice, PipelineResult
 from pipeline import process_file, process_invoice
 
 SAMPLES_DIR = Path("samples")
+EVAL_RESULTS = Path("evaluation") / "results"
 DEMO_DIR = SAMPLES_DIR / "demo_extractions"
 SUPPORTED = ["pdf", "txt", "png", "jpg", "jpeg", "webp", "gif"]
 
@@ -327,8 +329,8 @@ def show_next_step(result: PipelineResult) -> None:
 # Main tabs
 # ---------------------------------------------------------------------------
 
-process_tab, outbox_tab, payments_tab, history_tab = st.tabs(
-    ["Process an invoice", "Outbox", "Payments", "History"]
+process_tab, outbox_tab, payments_tab, history_tab, accuracy_tab = st.tabs(
+    ["Process an invoice", "Outbox", "Payments", "History", "Accuracy"]
 )
 
 with process_tab:
@@ -418,3 +420,50 @@ with history_tab:
             "invoice_date": "Invoice date", "total": "Total", "category": "Category", "status": "Status",
         })
         st.dataframe(df, hide_index=True, width="stretch")
+
+
+with accuracy_tab:
+    latest = EVAL_RESULTS / "latest.json"
+    if not latest.exists():
+        st.info(
+            "No evaluation yet. Run `python evaluation/run_eval.py` to measure how accurately "
+            "the agents read the 24 test invoices in `evaluation/dataset`."
+        )
+    else:
+        ev = json.loads(latest.read_text(encoding="utf-8"))
+        st.caption(
+            f"{ev['provider']} / `{ev['model']}` · run {ev['run_at'].replace('T', ' ')} · "
+            f"{ev['cases_scored']} of {ev['total_cases']} test invoices scored"
+            + (f" · {len(ev['cases_failed'])} failed" if ev["cases_failed"] else "")
+        )
+        det = ev["error_detection"]
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Field accuracy", f"{ev['field_accuracy']:.1%}", help="All fields and line items, every invoice")
+        m2.metric("Perfect invoices", f"{ev['perfect_documents']:.1%}", help="Every field correct")
+        m3.metric("Errors caught", f"{det['caught']}/{det['caught'] + det['missed']}",
+                  help="Errors hidden in the test invoices that the Validator flagged")
+        m4.metric("False alarms", det["false_alarms"], help="Flags raised on correct invoices")
+
+        percent = st.column_config.ProgressColumn("Accuracy", min_value=0.0, max_value=1.0, format="percent")
+        left, right = st.columns([3, 2], gap="large")
+        with left:
+            st.markdown("**By field**")
+            fields = pd.DataFrame(
+                [{"Field": f, "Accuracy": a} for f, a in ev["per_field"].items()]
+                + [{"Field": "line items", "Accuracy": ev["line_items"]["accuracy"]}]
+            )
+            st.dataframe(fields, hide_index=True, width="stretch", column_config={"Accuracy": percent})
+        with right:
+            st.markdown("**By input format**")
+            formats = pd.DataFrame(
+                [{"Format": f, "Invoices": v["cases"], "Accuracy": v["accuracy"]} for f, v in ev["by_format"].items()]
+            )
+            st.dataframe(formats, hide_index=True, width="stretch", column_config={"Accuracy": percent})
+            if ev.get("avg_seconds"):
+                st.metric("Average time per invoice", f"{ev['avg_seconds']}s")
+
+        model_dir = EVAL_RESULTS / f"{ev['provider']}-{ev['model'].replace('/', '_').replace(':', '_')}"
+        report = model_dir / "REPORT.md"
+        if report.exists():
+            with st.expander("Full report, including every mistake"):
+                st.markdown(report.read_text(encoding="utf-8"))
