@@ -1,0 +1,17 @@
+                       TAX INVOICE
+Ganesh Hardware Stores
+Shop 7, Ameerpet Main Road, Hyderabad 500016
+GSTIN: 36AAGFG7531P1ZW
+
+Invoice No: GHS/2026/1209          Date: 05/12/2026
+Due Date: 04/01/2027
+
+Description                       Qty      Rate       Amount
+------------------------------------------------------------
+LED Bulb 9W                        80    115.00     9,200.00
+Extension Board 4-socket           10    420.00     4,200.00
+------------------------------------------------------------
+                               Taxable Value:     13,400.00
+                               CGST @ 9%:          1,206.00
+                               SGST @ 9%:          1,206.00
+                               TOTAL (INR):       15,812.00

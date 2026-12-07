@@ -1,0 +1,11 @@
+Mehta Tailors & Uniforms
+Secunderabad
+mehtatailors@mail.example
+
+Invoice: MTU-77            Date: 29-11-2026        Due: 14-12-2026
+
+Staff uniform (shirt + trouser)   20 x 650.00 = 13,000.00
+
+Amount            13,000.00
+GST @ 5%             650.00
+Total payable     13,650.00

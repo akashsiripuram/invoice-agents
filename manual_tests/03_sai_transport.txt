@@ -1,0 +1,13 @@
+Sai Krishna Transport
+GSTIN: 36ABCFS9753T1ZA
+Kukatpally, Hyderabad
+
+Bill No: SKT-339        Date: 03/12/2026      Due: 18/12/2026
+
+Goods transport Hyderabad to Vijayawada (1 truck)   1 x 12,000.00 = 12,000.00
+Loading charges                                     1 x    800.00 =    800.00
+
+Sub Total        12,800.00
+CGST 2.5%           320.00
+SGST 2.5%           320.00
+Total            13,440.00

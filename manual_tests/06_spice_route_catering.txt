@@ -1,0 +1,15 @@
+Invoice from Spice Route Caterers
+
+Reference: SRC-2026-412
+Issued on the 30th of November 2026; please pay by 15th December 2026.
+
+* Lunch buffet (team offsite): 60 @ ₹350.00 = ₹21,000.00
+
+Amount before tax: ₹21,000.00
+CGST @ 2.5%: ₹525.00
+SGST @ 2.5%: ₹525.00
+Total amount: ₹22,050.00
+
+--
+GST No. 36AAKFS3344E1Z8
+Questions? Write to orders@spiceroute.example
