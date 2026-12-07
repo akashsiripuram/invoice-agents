@@ -1,0 +1,19 @@
+                           TAX INVOICE
+CloudNest Software Solutions
+GSTIN: 29AAGCC5678K1ZZ
+
+Invoice No: CN/INV/2026/955        Date: 30/11/2026
+Due Date: 15/12/2026
+
+--------------------------------------------------------------------
+Description                              Qty       Rate       Amount
+--------------------------------------------------------------------
+Annual Storage Plan 1 TB                   2   9,000.00    18,000.00
+Loyalty Discount                           1  -1,500.00    -1,500.00
+--------------------------------------------------------------------
+                                         Taxable Value:    16,500.00
+                                             CGST @ 9%:     1,485.00
+                                             SGST @ 9%:     1,485.00
+                                           TOTAL (INR):    19,470.00
+
+Thank you for your business.

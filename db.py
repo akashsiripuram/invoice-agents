@@ -8,6 +8,7 @@ and the pipeline saves every processed invoice.
 
 import os
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 from models import Invoice
@@ -74,6 +75,21 @@ def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
     return conn
 
 
+
+@contextmanager
+def _db(db_path: Path = DB_PATH):
+    """Open the database, commit (or roll back) the work, and always close it.
+
+    `with sqlite3.connect(...)` alone commits but does NOT close the connection,
+    which keeps the file locked on Windows.
+    """
+    conn = _connect(db_path)
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
 def vendor_key(invoice: Invoice) -> str:
     """Identify a vendor: GSTIN if present (unique), otherwise the normalized name."""
     if invoice.vendor_gstin:
@@ -83,7 +99,7 @@ def vendor_key(invoice: Invoice) -> str:
 
 def find_similar(invoice: Invoice, db_path: Path = DB_PATH) -> list[sqlite3.Row]:
     """Return stored invoices from the same vendor (for duplicate checks)."""
-    with _connect(db_path) as conn:
+    with _db(db_path) as conn:
         return conn.execute(
             "SELECT * FROM invoices WHERE vendor_key = ?", (vendor_key(invoice),)
         ).fetchall()
@@ -91,7 +107,7 @@ def find_similar(invoice: Invoice, db_path: Path = DB_PATH) -> list[sqlite3.Row]
 
 def vendor_history(invoice: Invoice, db_path: Path = DB_PATH) -> list[Invoice]:
     """Earlier invoices from the same vendor, oldest first."""
-    with _connect(db_path) as conn:
+    with _db(db_path) as conn:
         rows = conn.execute(
             "SELECT data_json FROM invoices WHERE vendor_key = ? ORDER BY id",
             (vendor_key(invoice),),
@@ -101,7 +117,7 @@ def vendor_history(invoice: Invoice, db_path: Path = DB_PATH) -> list[Invoice]:
 
 def known_category(invoice: Invoice, db_path: Path = DB_PATH) -> str | None:
     """The category this vendor got last time, if it was a real one."""
-    with _connect(db_path) as conn:
+    with _db(db_path) as conn:
         row = conn.execute(
             """SELECT category FROM invoices
                WHERE vendor_key = ? AND category IS NOT NULL
@@ -120,7 +136,7 @@ def save_invoice(
     db_path: Path = DB_PATH,
 ) -> int:
     """Store the invoice and return its id."""
-    with _connect(db_path) as conn:
+    with _db(db_path) as conn:
         cursor = conn.execute(
             """INSERT INTO invoices
                (vendor_key, vendor_name, invoice_number, invoice_date, total, status,
@@ -143,7 +159,7 @@ def save_invoice(
 
 def list_invoices(db_path: Path = DB_PATH) -> list[dict]:
     """Every processed invoice, newest first (used by the UI's History tab)."""
-    with _connect(db_path) as conn:
+    with _db(db_path) as conn:
         rows = conn.execute(
             """SELECT created_at, vendor_name, invoice_number, invoice_date, total, category, status
                FROM invoices ORDER BY id DESC"""
@@ -153,7 +169,7 @@ def list_invoices(db_path: Path = DB_PATH) -> list[dict]:
 
 def save_outbox(invoice_id: int, plan, db_path: Path = DB_PATH) -> None:
     """Store an email draft and/or internal note from a CommunicationPlan."""
-    with _connect(db_path) as conn:
+    with _db(db_path) as conn:
         conn.execute(
             """INSERT INTO outbox (invoice_id, action, email_to, subject, body, internal_note)
                VALUES (?, ?, ?, ?, ?, ?)""",
@@ -169,7 +185,7 @@ def save_outbox(invoice_id: int, plan, db_path: Path = DB_PATH) -> None:
 
 
 def queue_payment(invoice_id: int, invoice: Invoice, pay_on: str, db_path: Path = DB_PATH) -> None:
-    with _connect(db_path) as conn:
+    with _db(db_path) as conn:
         conn.execute(
             """INSERT INTO payments (invoice_id, vendor_name, invoice_number, amount, currency, pay_on)
                VALUES (?, ?, ?, ?, ?, ?)""",
@@ -179,7 +195,7 @@ def queue_payment(invoice_id: int, invoice: Invoice, pay_on: str, db_path: Path 
 
 def list_outbox(db_path: Path = DB_PATH) -> list[dict]:
     """Drafts and notes, newest first."""
-    with _connect(db_path) as conn:
+    with _db(db_path) as conn:
         rows = conn.execute(
             """SELECT o.*, i.vendor_name, i.invoice_number
                FROM outbox o JOIN invoices i ON i.id = o.invoice_id
@@ -190,7 +206,7 @@ def list_outbox(db_path: Path = DB_PATH) -> list[dict]:
 
 def list_payments(db_path: Path = DB_PATH) -> list[dict]:
     """Scheduled payments, soonest first."""
-    with _connect(db_path) as conn:
+    with _db(db_path) as conn:
         rows = conn.execute(
             "SELECT * FROM payments ORDER BY pay_on, id"
         ).fetchall()
@@ -199,13 +215,13 @@ def list_payments(db_path: Path = DB_PATH) -> list[dict]:
 
 def mark_outbox_done(outbox_id: int, db_path: Path = DB_PATH) -> None:
     """A person sent the email or handled the note."""
-    with _connect(db_path) as conn:
+    with _db(db_path) as conn:
         conn.execute("UPDATE outbox SET status = 'done' WHERE id = ?", (outbox_id,))
 
 
 def reset(db_path: Path = DB_PATH) -> None:
     """Delete every stored invoice, draft and payment (handy while testing)."""
-    with _connect(db_path) as conn:
+    with _db(db_path) as conn:
         conn.execute("DELETE FROM outbox")
         conn.execute("DELETE FROM payments")
         conn.execute("DELETE FROM invoices")

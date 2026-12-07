@@ -1,0 +1,16 @@
+Pixel Forge Design Studio LLC
+accounts@pixelforge.example
+
+INVOICE
+Invoice #: PF-10482
+Date: November 5, 2026
+Due: December 5, 2026
+Bill To: Sample Traders, Hyderabad, India
+
+Description                         Qty       Rate      Amount
+Logo redesign                         1  $1,800.00   $1,800.00
+Brand guideline document              1    $950.00     $950.00
+Social media templates               12     $45.00     $540.00
+Subtotal                                             $3,290.00
+Sales Tax (8.25%)                                      $271.43
+Total Due (USD)                                      $3,561.43

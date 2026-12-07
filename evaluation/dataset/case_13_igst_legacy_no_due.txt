@@ -1,0 +1,12 @@
+METRO LOGISTICS PVT LTD
+GSTIN 07AACCM9876Q1ZF
+
+INVOICE # ML/2026/7802
+Invoice Date: 12-Nov-2026
+
+Item                                        Qty  Unit Price   Line Total
+Warehouse storage (pallet-month)             18      650.00    11,700.00
+
+Subtotal                                                       11,700.00
+IGST @ 12%                                                      1,404.00
+Grand Total (INR)                                              13,104.00

@@ -1,0 +1,19 @@
+                           TAX INVOICE
+Greenfield Facility Services LLP
+GSTIN: 24AAJFG1357L1ZA
+
+Invoice No: GFS/26/1407            Date: 01/12/2026
+Due Date: 15/11/2026
+
+--------------------------------------------------------------------
+Description                              Qty       Rate       Amount
+--------------------------------------------------------------------
+Housekeeping services - November           1  42,000.00    42,000.00
+Pest control                               1   3,500.00     3,500.00
+--------------------------------------------------------------------
+                                         Taxable Value:    45,500.00
+                                             CGST @ 9%:     4,095.00
+                                             SGST @ 9%:     4,095.00
+                                           TOTAL (INR):    53,690.00
+
+Thank you for your business.

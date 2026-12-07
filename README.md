@@ -109,6 +109,35 @@ python run_extractor.py                  # Extractor alone
 python -m pytest
 ```
 
+## Accuracy evaluation
+
+`evaluation/` measures how well the agents read invoices, on 24 test invoices
+with known correct answers:
+
+- **6 layouts**: formal GST table, IGST invoice, handwritten-style bill, US-style
+  invoice, single-line format, email-style with the GSTIN printed in groups.
+- **3 formats**: 18 text, 3 images (PNG) and 3 scanned-style PDFs.
+- **12 planted errors** (wrong line math, wrong totals, bad GSTIN check digit, GST
+  without a GSTIN, due date before invoice date, ...) to check the Validator catches them.
+- Tricky details: Indian digit grouping (1,25,000.00), dates in 6 formats, discounts,
+  round-off lines, legacy (12%, 28%) and new (40%) GST slabs.
+
+```powershell
+python evaluation/run_eval.py              # run, or continue after a rate limit
+python evaluation/run_eval.py --limit 5    # quick check on 5 invoices
+```
+
+It reports field accuracy (every field and line item), invoices with every field
+correct, planted errors caught, false alarms and time per invoice, and lists every
+mistake. Results go to `evaluation/results/<provider>-<model>/REPORT.md` and show
+in the UI's **Accuracy** tab. Answers are cached per model, so a run stopped by the
+free-tier limit continues where it left off, and models can be compared by changing
+`GEMINI_MODEL`.
+
+The test invoices are generated from data by `evaluation/build_dataset.py`, so each
+correct answer is exactly what is printed. A unit test checks every case: the
+Validator, run on the correct answer, must find exactly the planted errors.
+
 ## Project layout
 
 | File | What it does |
@@ -127,4 +156,5 @@ python -m pytest
 | `run_extractor.py` | Command-line runner for the Extractor alone |
 | `samples/` | Test invoices: clean, math error, messy, duplicate, price hike |
 | `samples/demo_extractions/` | Pre-saved Extractor output used by the UI's demo mode |
-| `tests/` | Offline unit tests for the agents and pipeline (no API key needed) |
+| `evaluation/` | Accuracy evaluation: test invoices with answers, scorer, runner |
+| `tests/` | Offline unit tests for the agents, pipeline and evaluation (no API key needed) |

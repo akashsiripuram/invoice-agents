@@ -1,0 +1,20 @@
+                           TAX INVOICE
+BrightLeaf Office Supplies Pvt Ltd
+GSTIN: 36AABCB1234F1Z9
+
+Invoice No: BL-2026-0611           Date: 10/11/2026
+Due Date: 10/12/2026
+
+--------------------------------------------------------------------
+Description                              Qty       Rate       Amount
+--------------------------------------------------------------------
+A4 Paper Ream (500 sheets)                20     280.00     5,600.00
+Whiteboard Markers (pack of 10)            5     350.00     1,750.00
+Box Files                                 12      95.00     1,140.00
+--------------------------------------------------------------------
+                                         Taxable Value:     8,490.00
+                                             CGST @ 9%:       764.10
+                                             SGST @ 9%:       764.10
+                                           TOTAL (INR):    10,018.20
+
+Thank you for your business.

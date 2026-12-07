@@ -1,0 +1,841 @@
+[
+  {
+    "id": "01_gst_clean",
+    "file": "case_01_gst_clean.txt",
+    "layout": "gst_table",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "BrightLeaf Office Supplies Pvt Ltd",
+      "vendor_gstin": "36AABCB1234F1Z9",
+      "vendor_email": null,
+      "invoice_number": "BL-2026-0611",
+      "invoice_date": "2026-11-10",
+      "due_date": "2026-12-10",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "A4 Paper Ream (500 sheets)",
+          "quantity": 20,
+          "unit_price": 280,
+          "amount": 5600
+        },
+        {
+          "description": "Whiteboard Markers (pack of 10)",
+          "quantity": 5,
+          "unit_price": 350,
+          "amount": 1750
+        },
+        {
+          "description": "Box Files",
+          "quantity": 12,
+          "unit_price": 95,
+          "amount": 1140
+        }
+      ],
+      "subtotal": 8490,
+      "tax_amount": 1528.2,
+      "total": 10018.2
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "02_gst_line_error",
+    "file": "case_02_gst_line_error.txt",
+    "layout": "gst_table",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "BrightLeaf Office Supplies Pvt Ltd",
+      "vendor_gstin": "36AABCB1234F1Z9",
+      "vendor_email": null,
+      "invoice_number": "BL-2026-0640",
+      "invoice_date": "2026-11-21",
+      "due_date": "2026-12-21",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Printer Toner Cartridge",
+          "quantity": 3,
+          "unit_price": 2450,
+          "amount": 7650
+        },
+        {
+          "description": "Stapler Pins (box)",
+          "quantity": 10,
+          "unit_price": 40,
+          "amount": 400
+        }
+      ],
+      "subtotal": 8050,
+      "tax_amount": 1449.0,
+      "total": 9499.0
+    },
+    "expected_codes": [
+      "LINE_MATH"
+    ]
+  },
+  {
+    "id": "03_igst_clean",
+    "file": "case_03_igst_clean.txt",
+    "layout": "igst_simple",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "CloudNest Software Solutions",
+      "vendor_gstin": "29AAGCC5678K1ZZ",
+      "vendor_email": null,
+      "invoice_number": "CN/INV/2026/912",
+      "invoice_date": "2026-11-03",
+      "due_date": "2026-11-18",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Team Plan - Monthly Subscription",
+          "quantity": 15,
+          "unit_price": 1200,
+          "amount": 18000
+        },
+        {
+          "description": "Priority Support Add-on",
+          "quantity": 1,
+          "unit_price": 3000,
+          "amount": 3000
+        }
+      ],
+      "subtotal": 21000,
+      "tax_amount": 3780.0,
+      "total": 24780.0
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "04_igst_total_error",
+    "file": "case_04_igst_total_error.txt",
+    "layout": "igst_simple",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Metro Logistics Pvt Ltd",
+      "vendor_gstin": "07AACCM9876Q1ZF",
+      "vendor_email": null,
+      "invoice_number": "ML/2026/7781",
+      "invoice_date": "2026-10-28",
+      "due_date": "2026-11-27",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Freight Hyderabad to Delhi (2 tonnes)",
+          "quantity": 1,
+          "unit_price": 18500,
+          "amount": 18500
+        },
+        {
+          "description": "Loading & Unloading",
+          "quantity": 1,
+          "unit_price": 1500,
+          "amount": 1500
+        }
+      ],
+      "subtotal": 20000,
+      "tax_amount": 2400.0,
+      "total": 23600
+    },
+    "expected_codes": [
+      "TOTAL_MISMATCH"
+    ]
+  },
+  {
+    "id": "05_messy_clean",
+    "file": "case_05_messy_clean.txt",
+    "layout": "messy_bill",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Annapurna Caterers",
+      "vendor_gstin": null,
+      "vendor_email": null,
+      "invoice_number": "214",
+      "invoice_date": "2026-12-02",
+      "due_date": null,
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "veg thali",
+          "quantity": 30,
+          "unit_price": 150,
+          "amount": 4500
+        },
+        {
+          "description": "butter milk",
+          "quantity": 30,
+          "unit_price": 20,
+          "amount": 600
+        },
+        {
+          "description": "gulab jamun",
+          "quantity": 30,
+          "unit_price": 25,
+          "amount": 750
+        }
+      ],
+      "subtotal": 5850,
+      "tax_amount": 0.0,
+      "total": 5850.0
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "06_messy_line_error",
+    "file": "case_06_messy_line_error.txt",
+    "layout": "messy_bill",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Annapurna Caterers",
+      "vendor_gstin": null,
+      "vendor_email": null,
+      "invoice_number": "219",
+      "invoice_date": "2026-12-09",
+      "due_date": null,
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "tea",
+          "quantity": 40,
+          "unit_price": 15,
+          "amount": 600
+        },
+        {
+          "description": "samosa",
+          "quantity": 40,
+          "unit_price": 18,
+          "amount": 760
+        },
+        {
+          "description": "biscuits pack",
+          "quantity": 10,
+          "unit_price": 30,
+          "amount": 300
+        }
+      ],
+      "subtotal": 1660,
+      "tax_amount": 0.0,
+      "total": 1660.0
+    },
+    "expected_codes": [
+      "LINE_MATH"
+    ]
+  },
+  {
+    "id": "07_us_style",
+    "file": "case_07_us_style.txt",
+    "layout": "us_style",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Pixel Forge Design Studio LLC",
+      "vendor_gstin": null,
+      "vendor_email": "accounts@pixelforge.example",
+      "invoice_number": "PF-10482",
+      "invoice_date": "2026-11-05",
+      "due_date": "2026-12-05",
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Logo redesign",
+          "quantity": 1,
+          "unit_price": 1800,
+          "amount": 1800
+        },
+        {
+          "description": "Brand guideline document",
+          "quantity": 1,
+          "unit_price": 950,
+          "amount": 950
+        },
+        {
+          "description": "Social media templates",
+          "quantity": 12,
+          "unit_price": 45,
+          "amount": 540
+        }
+      ],
+      "subtotal": 3290,
+      "tax_amount": 271.43,
+      "total": 3561.43
+    },
+    "expected_codes": [
+      "TAX_WITHOUT_GSTIN",
+      "UNUSUAL_TAX_RATE"
+    ]
+  },
+  {
+    "id": "08_compact_large",
+    "file": "case_08_compact_large.txt",
+    "layout": "compact_line",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Shakti Electricals & Hardware",
+      "vendor_gstin": "27AAFCS4321M1Z6",
+      "vendor_email": null,
+      "invoice_number": "SEH/1123",
+      "invoice_date": "2026-11-14",
+      "due_date": "2026-12-14",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Copper Cable 4 sq mm (90 m roll)",
+          "quantity": 25,
+          "unit_price": 3850,
+          "amount": 96250
+        },
+        {
+          "description": "MCB 32A Double Pole",
+          "quantity": 40,
+          "unit_price": 640,
+          "amount": 25600
+        },
+        {
+          "description": "Distribution Board 12-way",
+          "quantity": 6,
+          "unit_price": 4200,
+          "amount": 25200
+        }
+      ],
+      "subtotal": 147050,
+      "tax_amount": 26469.0,
+      "total": 173519.0
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "09_compact_bad_gstin",
+    "file": "case_09_compact_bad_gstin.txt",
+    "layout": "compact_line",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Shakti Electricals & Hardware",
+      "vendor_gstin": "27AAFCS4321M1ZA",
+      "vendor_email": null,
+      "invoice_number": "SEH/1131",
+      "invoice_date": "2026-11-20",
+      "due_date": "2026-12-20",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "LED Panel Light 18W",
+          "quantity": 30,
+          "unit_price": 420,
+          "amount": 12600
+        },
+        {
+          "description": "Wall Switch 6A",
+          "quantity": 60,
+          "unit_price": 35,
+          "amount": 2100
+        }
+      ],
+      "subtotal": 14700,
+      "tax_amount": 2646.0,
+      "total": 17346.0
+    },
+    "expected_codes": [
+      "GSTIN_CHECKSUM"
+    ]
+  },
+  {
+    "id": "10_footer_spaced_gstin",
+    "file": "case_10_footer_spaced_gstin.txt",
+    "layout": "email_footer",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Sunrise Printing Press",
+      "vendor_gstin": "33AAPFS2468H1ZW",
+      "vendor_email": "billing@sunriseprint.example",
+      "invoice_number": "SPP-2026-338",
+      "invoice_date": "2026-11-08",
+      "due_date": "2026-11-23",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Visiting Cards (box of 100)",
+          "quantity": 25,
+          "unit_price": 180,
+          "amount": 4500
+        },
+        {
+          "description": "Letterheads A4 (ream)",
+          "quantity": 4,
+          "unit_price": 900,
+          "amount": 3600
+        }
+      ],
+      "subtotal": 8100,
+      "tax_amount": 405.0,
+      "total": 8505.0
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "11_footer_no_gstin",
+    "file": "case_11_footer_no_gstin.txt",
+    "layout": "email_footer",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Quick Fix Repairs",
+      "vendor_gstin": null,
+      "vendor_email": "quickfix.repairs@mail.example",
+      "invoice_number": "QF-88",
+      "invoice_date": "2026-11-25",
+      "due_date": "2026-12-05",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "AC servicing (split unit)",
+          "quantity": 4,
+          "unit_price": 750,
+          "amount": 3000
+        },
+        {
+          "description": "Gas refill",
+          "quantity": 1,
+          "unit_price": 2500,
+          "amount": 2500
+        }
+      ],
+      "subtotal": 5500,
+      "tax_amount": 990.0,
+      "total": 6490.0
+    },
+    "expected_codes": [
+      "TAX_WITHOUT_GSTIN"
+    ]
+  },
+  {
+    "id": "12_gst_discount",
+    "file": "case_12_gst_discount.txt",
+    "layout": "gst_table",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "CloudNest Software Solutions",
+      "vendor_gstin": "29AAGCC5678K1ZZ",
+      "vendor_email": null,
+      "invoice_number": "CN/INV/2026/955",
+      "invoice_date": "2026-11-30",
+      "due_date": "2026-12-15",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Annual Storage Plan 1 TB",
+          "quantity": 2,
+          "unit_price": 9000,
+          "amount": 18000
+        },
+        {
+          "description": "Loyalty Discount",
+          "quantity": 1,
+          "unit_price": -1500,
+          "amount": -1500
+        }
+      ],
+      "subtotal": 16500,
+      "tax_amount": 2970.0,
+      "total": 19470.0
+    },
+    "expected_codes": [
+      "NEGATIVE_AMOUNT"
+    ]
+  },
+  {
+    "id": "13_igst_legacy_no_due",
+    "file": "case_13_igst_legacy_no_due.txt",
+    "layout": "igst_simple",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Metro Logistics Pvt Ltd",
+      "vendor_gstin": "07AACCM9876Q1ZF",
+      "vendor_email": null,
+      "invoice_number": "ML/2026/7802",
+      "invoice_date": "2026-11-12",
+      "due_date": null,
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Warehouse storage (pallet-month)",
+          "quantity": 18,
+          "unit_price": 650,
+          "amount": 11700
+        }
+      ],
+      "subtotal": 11700,
+      "tax_amount": 1404.0,
+      "total": 13104.0
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "14_gst_due_before",
+    "file": "case_14_gst_due_before.txt",
+    "layout": "gst_table",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Greenfield Facility Services LLP",
+      "vendor_gstin": "24AAJFG1357L1ZA",
+      "vendor_email": null,
+      "invoice_number": "GFS/26/1407",
+      "invoice_date": "2026-12-01",
+      "due_date": "2026-11-15",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Housekeeping services - November",
+          "quantity": 1,
+          "unit_price": 42000,
+          "amount": 42000
+        },
+        {
+          "description": "Pest control",
+          "quantity": 1,
+          "unit_price": 3500,
+          "amount": 3500
+        }
+      ],
+      "subtotal": 45500,
+      "tax_amount": 8190.0,
+      "total": 53690.0
+    },
+    "expected_codes": [
+      "DUE_BEFORE_INVOICE"
+    ]
+  },
+  {
+    "id": "15_messy_many_items",
+    "file": "case_15_messy_many_items.txt",
+    "layout": "messy_bill",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Lakshmi Stationery Mart",
+      "vendor_gstin": null,
+      "vendor_email": null,
+      "invoice_number": "1093",
+      "invoice_date": "2026-11-18",
+      "due_date": null,
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "long notebook",
+          "quantity": 24,
+          "unit_price": 45,
+          "amount": 1080
+        },
+        {
+          "description": "gel pen blue",
+          "quantity": 50,
+          "unit_price": 10,
+          "amount": 500
+        },
+        {
+          "description": "pencil box",
+          "quantity": 12,
+          "unit_price": 60,
+          "amount": 720
+        },
+        {
+          "description": "eraser",
+          "quantity": 30,
+          "unit_price": 5,
+          "amount": 150
+        },
+        {
+          "description": "sharpener",
+          "quantity": 30,
+          "unit_price": 7,
+          "amount": 210
+        },
+        {
+          "description": "chart paper",
+          "quantity": 20,
+          "unit_price": 12,
+          "amount": 240
+        }
+      ],
+      "subtotal": 2900,
+      "tax_amount": 0.0,
+      "total": 2900.0
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "16_compact_subtotal_error",
+    "file": "case_16_compact_subtotal_error.txt",
+    "layout": "compact_line",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Sunrise Printing Press",
+      "vendor_gstin": "33AAPFS2468H1ZW",
+      "vendor_email": null,
+      "invoice_number": "SPP-2026-351",
+      "invoice_date": "2026-11-27",
+      "due_date": "2026-12-12",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Flex Banner 6x3 ft",
+          "quantity": 8,
+          "unit_price": 540,
+          "amount": 4320
+        },
+        {
+          "description": "Standee with print",
+          "quantity": 3,
+          "unit_price": 1650,
+          "amount": 4950
+        }
+      ],
+      "subtotal": 9500,
+      "tax_amount": 1710.0,
+      "total": 11210.0
+    },
+    "expected_codes": [
+      "SUBTOTAL_MISMATCH"
+    ]
+  },
+  {
+    "id": "17_footer_28pct",
+    "file": "case_17_footer_28pct.txt",
+    "layout": "email_footer",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "Shakti Electricals & Hardware",
+      "vendor_gstin": "27AAFCS4321M1Z6",
+      "vendor_email": "sales@shaktielectricals.example",
+      "invoice_number": "SEH/1140",
+      "invoice_date": "2026-10-30",
+      "due_date": "2026-11-29",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Split AC 1.5 Ton (installation incl.)",
+          "quantity": 2,
+          "unit_price": 38500,
+          "amount": 77000
+        }
+      ],
+      "subtotal": 77000,
+      "tax_amount": 21560.0,
+      "total": 98560.0
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "18_gst_40pct",
+    "file": "case_18_gst_40pct.txt",
+    "layout": "gst_table",
+    "format": "txt",
+    "expected": {
+      "vendor_name": "FizzUp Beverages Pvt Ltd",
+      "vendor_gstin": "29AADCF8642N1ZZ",
+      "vendor_email": null,
+      "invoice_number": "FZ-26-5521",
+      "invoice_date": "2026-12-04",
+      "due_date": "2026-12-19",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Aerated drink 300 ml (crate of 24)",
+          "quantity": 15,
+          "unit_price": 480,
+          "amount": 7200
+        }
+      ],
+      "subtotal": 7200,
+      "tax_amount": 2880.0,
+      "total": 10080.0
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "19_png_gst_clean",
+    "file": "case_19_png_gst_clean.png",
+    "layout": "gst_table",
+    "format": "png",
+    "expected": {
+      "vendor_name": "Greenfield Facility Services LLP",
+      "vendor_gstin": "24AAJFG1357L1ZA",
+      "vendor_email": null,
+      "invoice_number": "GFS/26/1388",
+      "invoice_date": "2026-11-02",
+      "due_date": "2026-11-17",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Security services - October",
+          "quantity": 1,
+          "unit_price": 56000,
+          "amount": 56000
+        },
+        {
+          "description": "Garden maintenance",
+          "quantity": 1,
+          "unit_price": 6500,
+          "amount": 6500
+        }
+      ],
+      "subtotal": 62500,
+      "tax_amount": 11250.0,
+      "total": 73750.0
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "20_png_messy_error",
+    "file": "case_20_png_messy_error.png",
+    "layout": "messy_bill",
+    "format": "png",
+    "expected": {
+      "vendor_name": "Annapurna Caterers",
+      "vendor_gstin": null,
+      "vendor_email": null,
+      "invoice_number": "226",
+      "invoice_date": "2026-12-11",
+      "due_date": null,
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "veg biryani",
+          "quantity": 25,
+          "unit_price": 160,
+          "amount": 4200
+        },
+        {
+          "description": "raita",
+          "quantity": 25,
+          "unit_price": 20,
+          "amount": 500
+        }
+      ],
+      "subtotal": 4700,
+      "tax_amount": 0.0,
+      "total": 4700.0
+    },
+    "expected_codes": [
+      "LINE_MATH"
+    ]
+  },
+  {
+    "id": "21_png_igst_clean",
+    "file": "case_21_png_igst_clean.png",
+    "layout": "igst_simple",
+    "format": "png",
+    "expected": {
+      "vendor_name": "FizzUp Beverages Pvt Ltd",
+      "vendor_gstin": "29AADCF8642N1ZZ",
+      "vendor_email": null,
+      "invoice_number": "FZ-26-5490",
+      "invoice_date": "2026-11-24",
+      "due_date": "2026-12-09",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Mineral water 1 L (case of 12)",
+          "quantity": 40,
+          "unit_price": 180,
+          "amount": 7200
+        },
+        {
+          "description": "Fruit juice 200 ml (case of 30)",
+          "quantity": 10,
+          "unit_price": 600,
+          "amount": 6000
+        }
+      ],
+      "subtotal": 13200,
+      "tax_amount": 660.0,
+      "total": 13860.0
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "22_pdf_compact_clean",
+    "file": "case_22_pdf_compact_clean.pdf",
+    "layout": "compact_line",
+    "format": "pdf",
+    "expected": {
+      "vendor_name": "BrightLeaf Office Supplies Pvt Ltd",
+      "vendor_gstin": "36AABCB1234F1Z9",
+      "vendor_email": null,
+      "invoice_number": "BL-2026-0655",
+      "invoice_date": "2026-11-28",
+      "due_date": "2026-12-28",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Ergonomic Office Chair",
+          "quantity": 6,
+          "unit_price": 7400,
+          "amount": 44400
+        },
+        {
+          "description": "Desk Lamp LED",
+          "quantity": 6,
+          "unit_price": 1150,
+          "amount": 6900
+        }
+      ],
+      "subtotal": 51300,
+      "tax_amount": 9234.0,
+      "total": 60534.0
+    },
+    "expected_codes": []
+  },
+  {
+    "id": "23_pdf_footer_total_error",
+    "file": "case_23_pdf_footer_total_error.pdf",
+    "layout": "email_footer",
+    "format": "pdf",
+    "expected": {
+      "vendor_name": "CloudNest Software Solutions",
+      "vendor_gstin": "29AAGCC5678K1ZZ",
+      "vendor_email": "billing@cloudnest.example",
+      "invoice_number": "CN/INV/2026/961",
+      "invoice_date": "2026-12-05",
+      "due_date": "2026-12-20",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "API usage overage (10k calls)",
+          "quantity": 7,
+          "unit_price": 800,
+          "amount": 5600
+        }
+      ],
+      "subtotal": 5600,
+      "tax_amount": 1008.0,
+      "total": 6908
+    },
+    "expected_codes": [
+      "TOTAL_MISMATCH"
+    ]
+  },
+  {
+    "id": "24_pdf_round_off",
+    "file": "case_24_pdf_round_off.pdf",
+    "layout": "gst_table",
+    "format": "pdf",
+    "expected": {
+      "vendor_name": "Sunrise Printing Press",
+      "vendor_gstin": "33AAPFS2468H1ZW",
+      "vendor_email": null,
+      "invoice_number": "SPP-2026-360",
+      "invoice_date": "2026-12-03",
+      "due_date": "2026-12-18",
+      "currency": "INR",
+      "line_items": [
+        {
+          "description": "Brochure printing (tri-fold)",
+          "quantity": 333,
+          "unit_price": 3.5,
+          "amount": 1165.5
+        }
+      ],
+      "subtotal": 1165.5,
+      "tax_amount": 209.78,
+      "total": 1375.0
+    },
+    "expected_codes": []
+  }
+]

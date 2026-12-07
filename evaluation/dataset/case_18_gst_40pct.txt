@@ -1,0 +1,18 @@
+                           TAX INVOICE
+FizzUp Beverages Pvt Ltd
+GSTIN: 29AADCF8642N1ZZ
+
+Invoice No: FZ-26-5521             Date: 04/12/2026
+Due Date: 19/12/2026
+
+--------------------------------------------------------------------
+Description                              Qty       Rate       Amount
+--------------------------------------------------------------------
+Aerated drink 300 ml (crate of 24)        15     480.00     7,200.00
+--------------------------------------------------------------------
+                                         Taxable Value:     7,200.00
+                                            CGST @ 20%:     1,440.00
+                                            SGST @ 20%:     1,440.00
+                                           TOTAL (INR):    10,080.00
+
+Thank you for your business.

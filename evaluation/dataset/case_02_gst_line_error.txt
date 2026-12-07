@@ -1,0 +1,19 @@
+                           TAX INVOICE
+BrightLeaf Office Supplies Pvt Ltd
+GSTIN: 36AABCB1234F1Z9
+
+Invoice No: BL-2026-0640           Date: 21/11/2026
+Due Date: 21/12/2026
+
+--------------------------------------------------------------------
+Description                              Qty       Rate       Amount
+--------------------------------------------------------------------
+Printer Toner Cartridge                    3   2,450.00     7,650.00
+Stapler Pins (box)                        10      40.00       400.00
+--------------------------------------------------------------------
+                                         Taxable Value:     8,050.00
+                                             CGST @ 9%:       724.50
+                                             SGST @ 9%:       724.50
+                                           TOTAL (INR):     9,499.00
+
+Thank you for your business.

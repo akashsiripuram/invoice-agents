@@ -1,0 +1,9 @@
+Shakti Electricals & Hardware | GSTIN 27AAFCS4321M1Z6
+Tax Invoice SEH/1123 | 2026-11-14 | due 2026-12-14
+
+1. Copper Cable 4 sq mm (90 m roll) -- 25 nos x Rs.3,850.00 = Rs.96,250.00
+2. MCB 32A Double Pole -- 40 nos x Rs.640.00 = Rs.25,600.00
+3. Distribution Board 12-way -- 6 nos x Rs.4,200.00 = Rs.25,200.00
+
+Sub-total Rs.1,47,050.00; CGST @ 9% Rs.13,234.50, SGST @ 9% Rs.13,234.50
+Net payable: Rs.1,73,519.00

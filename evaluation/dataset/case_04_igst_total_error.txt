@@ -1,0 +1,14 @@
+METRO LOGISTICS PVT LTD
+GSTIN 07AACCM9876Q1ZF
+
+INVOICE # ML/2026/7781
+Invoice Date: 28-Oct-2026
+Payment Due: 27-Nov-2026
+
+Item                                        Qty  Unit Price   Line Total
+Freight Hyderabad to Delhi (2 tonnes)         1   18,500.00    18,500.00
+Loading & Unloading                           1    1,500.00     1,500.00
+
+Subtotal                                                       20,000.00
+IGST @ 12%                                                      2,400.00
+Grand Total (INR)                                              23,600.00

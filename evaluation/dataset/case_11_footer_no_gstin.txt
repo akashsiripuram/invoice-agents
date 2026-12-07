@@ -1,0 +1,15 @@
+Invoice from Quick Fix Repairs
+
+Reference: QF-88
+Issued on the 25th of November 2026; please pay by 5th December 2026.
+
+* AC servicing (split unit): 4 @ ₹750.00 = ₹3,000.00
+* Gas refill: 1 @ ₹2,500.00 = ₹2,500.00
+
+Amount before tax: ₹5,500.00
+CGST @ 9%: ₹495.00
+SGST @ 9%: ₹495.00
+Total amount: ₹6,490.00
+
+--
+Questions? Write to quickfix.repairs@mail.example

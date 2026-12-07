@@ -1,0 +1,15 @@
+Invoice from Shakti Electricals & Hardware
+
+Reference: SEH/1140
+Issued on the 30th of October 2026; please pay by 29th November 2026.
+
+* Split AC 1.5 Ton (installation incl.): 2 @ ₹38,500.00 = ₹77,000.00
+
+Amount before tax: ₹77,000.00
+CGST @ 14%: ₹10,780.00
+SGST @ 14%: ₹10,780.00
+Total amount: ₹98,560.00
+
+--
+GST No. 27 AAFCS 4321 M1Z6
+Questions? Write to sales@shaktielectricals.example
