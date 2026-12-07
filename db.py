@@ -197,6 +197,12 @@ def list_payments(db_path: Path = DB_PATH) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+def mark_outbox_done(outbox_id: int, db_path: Path = DB_PATH) -> None:
+    """A person sent the email or handled the note."""
+    with _connect(db_path) as conn:
+        conn.execute("UPDATE outbox SET status = 'done' WHERE id = ?", (outbox_id,))
+
+
 def reset(db_path: Path = DB_PATH) -> None:
     """Delete every stored invoice, draft and payment (handy while testing)."""
     with _connect(db_path) as conn:

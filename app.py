@@ -7,6 +7,7 @@ latest result is kept in st.session_state between runs.
 """
 
 import tempfile
+import urllib.parse
 from pathlib import Path
 
 import pandas as pd
@@ -28,7 +29,7 @@ AGENTS = [
     ("Extractor", "Reads the invoice", True),
     ("Validator", "Checks math, tax, GSTIN, duplicates", True),
     ("Categorizer", "Expense category, GST credit, anomalies", True),
-    ("Communicator", "Vendor email or save", False),
+    ("Communicator", "Vendor emails, approvals, payment queue", True),
 ]
 
 STATUS_STYLE = {
@@ -140,11 +141,13 @@ def run_pipeline(source: str, payload) -> None:
                 invoice = Invoice.model_validate_json(payload.read_text(encoding="utf-8"))
                 st.write("2. Validator: running rule checks" + (" + LLM review" if use_llm else ""))
                 st.write("3. Categorizer: category, GST credit and anomaly checks")
+                st.write("4. Communicator: deciding the next step")
                 result = process_invoice(invoice, use_llm=use_llm)
             else:
                 st.write(f"1. Extractor: {provider_name} is reading the invoice...")
                 st.write("2. Validator: rule checks" + (", then LLM review if flagged" if use_llm else ""))
                 st.write("3. Categorizer: category, GST credit and anomaly checks")
+                st.write("4. Communicator: deciding the next step")
                 if source == "upload":
                     result = run_on_upload(payload)
                 else:
@@ -247,6 +250,8 @@ def show_result(result: PipelineResult) -> None:
             box = st.warning if a.severity == "warning" else st.info
             box(f"**{a.code}**\n\n{a.message}")
 
+    show_next_step(result)
+
     st.markdown("**Line items** (✅ = quantity × unit price matches the printed amount)")
     money = st.column_config.NumberColumn(format="%.2f")
     st.dataframe(
@@ -262,20 +267,69 @@ def show_result(result: PipelineResult) -> None:
     )
 
     with st.expander("Raw JSON passed between agents"):
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns(4)
         c1.markdown("**Extractor output** (`Invoice`)")
         c1.json(invoice.model_dump())
         c2.markdown("**Validator output** (`ValidationReport`)")
         c2.json(report.model_dump())
         c3.markdown("**Categorizer output** (`CategoryReport`)")
         c3.json(cat.model_dump())
+        c4.markdown("**Communicator output** (`CommunicationPlan`)")
+        c4.json(result.communication.model_dump())
+
+
+ACTION_STYLE = {
+    "queue_payment": ("success", "💸 Queued for payment"),
+    "email_vendor": ("warning", "✉️ Email the vendor"),
+    "escalate_internal": ("warning", "👤 Escalate to an approver"),
+    "reject_duplicate": ("error", "⛔ Reject duplicate"),
+}
+
+
+def mailto_link(to: str | None, subject: str, body: str) -> str:
+    """A link that opens the user's email app with the draft filled in."""
+    query = urllib.parse.urlencode({"subject": subject, "body": body}, quote_via=urllib.parse.quote)
+    return f"mailto:{urllib.parse.quote(to or '')}?{query}"
+
+
+def eml_file(to: str | None, subject: str, body: str) -> str:
+    """A .eml file: double-click it to open the draft in Outlook or another mail app."""
+    return f"To: {to or ''}\nSubject: {subject}\nContent-Type: text/plain; charset=utf-8\n\n{body}"
+
+
+def show_next_step(result: PipelineResult) -> None:
+    plan, invoice = result.communication, result.invoice
+    st.subheader("4 · Next step")
+    kind, label = ACTION_STYLE[plan.action]
+    getattr(st, kind)(f"**{label}**: {plan.summary}")
+
+    if plan.internal_note:
+        st.info(f"**Internal note** (not sent to the vendor)\n\n{plan.internal_note}")
+
+    if plan.email:
+        written_by = "the LLM" if plan.email_source == "llm" else "a template"
+        with st.container(border=True):
+            st.markdown(f"**Email draft** (written by {written_by}; review it before sending)")
+            key = f"{invoice.vendor_name}-{invoice.invoice_number}"
+            to = st.text_input("To", plan.email_to or "", placeholder="Vendor email (not on the invoice)",
+                               key=f"to-{key}")
+            subject = st.text_input("Subject", plan.email.subject, key=f"subject-{key}")
+            body = st.text_area("Body", plan.email.body, height=260, key=f"body-{key}")
+            b1, b2 = st.columns(2)
+            b1.link_button("Open in email app", mailto_link(to, subject, body), width="stretch")
+            b2.download_button("Download .eml", eml_file(to, subject, body),
+                               file_name=f"invoice-{invoice.invoice_number.replace('/', '-')}.eml",
+                               mime="message/rfc822", width="stretch", key=f"eml-{key}")
+            st.caption("Nothing is sent automatically. A copy of this draft is saved in the Outbox tab.")
 
 
 # ---------------------------------------------------------------------------
 # Main tabs
 # ---------------------------------------------------------------------------
 
-process_tab, history_tab = st.tabs(["Process an invoice", "History"])
+process_tab, outbox_tab, payments_tab, history_tab = st.tabs(
+    ["Process an invoice", "Outbox", "Payments", "History"]
+)
 
 with process_tab:
     options = ["Demo (no API key needed)", "Sample invoice", "Upload your own"]
@@ -309,6 +363,45 @@ with process_tab:
     if "result" in st.session_state:
         st.divider()
         show_result(st.session_state["result"])
+
+with outbox_tab:
+    items = db.list_outbox()
+    pending = [o for o in items if o["status"] == "draft"]
+    st.caption("Drafts and notes from the Communicator wait here for a person. Nothing is sent automatically.")
+    if not items:
+        st.info("Nothing in the outbox yet.")
+    elif not pending:
+        st.success(f"All {len(items)} item(s) handled.")
+    for o in pending:
+        kind, label = ACTION_STYLE[o["action"]]
+        with st.expander(f"{label} · {o['vendor_name']} · #{o['invoice_number']}"):
+            if o["subject"]:
+                st.markdown(f"**To:** {o['email_to'] or '(vendor email not on invoice)'}")
+                st.markdown(f"**Subject:** {o['subject']}")
+                st.code(o["body"], language=None, wrap_lines=True)
+                st.link_button("Open in email app", mailto_link(o["email_to"], o["subject"], o["body"]))
+            if o["internal_note"]:
+                st.info(f"**Internal note**\n\n{o['internal_note']}")
+            if st.button("Mark as done", key=f"done-{o['id']}"):
+                db.mark_outbox_done(o["id"])
+                st.rerun()
+
+with payments_tab:
+    rows = db.list_payments()
+    st.caption("Invoices that passed every check, scheduled by due date.")
+    if not rows:
+        st.info("No payments scheduled yet.")
+    else:
+        df = pd.DataFrame(rows)
+        c1, c2 = st.columns(2)
+        c1.metric("Scheduled payments", len(df))
+        c2.metric("Total to pay", f"{df['amount'].sum():,.2f}")
+        df = df[["pay_on", "vendor_name", "invoice_number", "amount", "currency", "status"]].rename(columns={
+            "pay_on": "Pay on", "vendor_name": "Vendor", "invoice_number": "Invoice #",
+            "amount": "Amount", "currency": "Currency", "status": "Status",
+        })
+        st.dataframe(df, hide_index=True, width="stretch",
+                     column_config={"Amount": st.column_config.NumberColumn(format="%.2f")})
 
 with history_tab:
     rows = db.list_invoices()
