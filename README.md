@@ -11,7 +11,7 @@ accounts team does today.
 | 1 | Extractor | Reads the invoice and returns structured data | ✅ Done |
 | 2 | Validator | Rule checks (math, GST rate, GSTIN checksum, dates, duplicates) + LLM review of flagged invoices | ✅ Done |
 | 3 | Categorizer | Expense category, GST input-credit check, anomaly flags vs vendor history | ✅ Done |
-| 4 | Communicator | Drafts vendor emails or saves to the database | ⏳ Next |
+| 4 | Communicator | Decides the next step: payment queue, vendor email draft, approver note or duplicate rejection | ✅ Done |
 
 ## How it works
 
@@ -25,9 +25,19 @@ accounts team does today.
  └──────────────┘           │  b) LLM review, only if  │  │     history → LLM →       │
                             │     a rule flagged it    │  │     keywords              │
                             └──────────────────────────┘  │  b) GST credit (rules)    │
-                                          │                │  c) anomalies vs history │
+                                          │                │  c) anomalies vs history  │
                                           ▼                └───────────────────────────┘
-                              PipelineResult ──▶ saved to invoices.db, shown in UI / CLI
+                            ┌──────────────────────────────────────────┐
+                            │ 4. Communicator                          │
+                            │  rules pick the action:                  │
+                            │   duplicate      → reject (notice)       │
+                            │   vendor problem → email draft (LLM)     │
+                            │   our concern    → note for approver     │
+                            │   all clear      → payment queue         │
+                            └──────────────────────────────────────────┘
+                                          │
+                                          ▼
+                       invoices.db: invoices, outbox (drafts), payments
 ```
 
 1. **Extractor** sends the file to the LLM with a strict schema (`Invoice` in `models.py`).
@@ -42,7 +52,14 @@ accounts team does today.
    the invoice with the vendor's history: amount spikes, unit-price increases,
    new vendors, large amounts. Warning-level anomalies move a `passed` invoice
    to `needs_review`.
-4. The invoice is saved to SQLite, so later duplicates and anomalies are caught.
+4. **Communicator** decides what happens next, by rules: reject a duplicate,
+   email the vendor about problems only they can fix (math, GSTIN, price changes),
+   send internal concerns (amount spikes, large amounts) to an approver, or queue
+   a clean invoice for payment on its due date. The LLM writes the vendor email
+   from the exact issues and the Validator's questions; a template is used if the
+   LLM is off. **Nothing is sent automatically**: drafts wait in the outbox for a
+   person to review, edit and send.
+5. Everything is saved to SQLite, so later duplicates and anomalies are caught.
 
 **Design rule: rules decide, the LLM explains.** Anything with an exact answer
 (math, tax slabs, GSTIN checksum, dates, duplicates, price changes) is checked
@@ -101,10 +118,11 @@ python -m pytest
 | `agents/extractor.py` | Agent 1: file → `Invoice` using LLM structured outputs |
 | `agents/validator.py` | Agent 2: rule checks + LLM review → `ValidationReport` |
 | `agents/categorizer.py` | Agent 3: category, GST credit, anomalies → `CategoryReport` |
+| `agents/communicator.py` | Agent 4: next step, vendor email draft, payment date → `CommunicationPlan` |
 | `models.py` | Pydantic schemas: the data contract between agents |
 | `llm.py` | One shared function for structured LLM calls; translates to Gemini or Claude and unifies their errors |
 | `config.py` | Loads `.env`: provider, model names, API keys |
-| `db.py` | SQLite store of processed invoices (duplicate checks, history) |
+| `db.py` | SQLite store: invoices, outbox (email drafts and notes), payment queue. Set `INVOICES_DB` to use a different file |
 | `run_pipeline.py` | Command-line runner for the full pipeline |
 | `run_extractor.py` | Command-line runner for the Extractor alone |
 | `samples/` | Test invoices: clean, math error, messy, duplicate, price hike |

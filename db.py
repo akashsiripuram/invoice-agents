@@ -1,16 +1,19 @@
 """A tiny SQLite store of processed invoices.
 
 The Validator reads it to spot duplicates, the Categorizer reads it to learn
-each vendor's category and spot unusual amounts or prices, and the pipeline
-writes to it after each invoice is processed.
+each vendor's category and spot unusual amounts or prices, the Communicator
+writes email drafts to the outbox and approved invoices to the payment queue,
+and the pipeline saves every processed invoice.
 """
 
+import os
 import sqlite3
 from pathlib import Path
 
 from models import Invoice
 
-DB_PATH = Path("invoices.db")
+# INVOICES_DB lets tests and demos use a separate file and keep your real history.
+DB_PATH = Path(os.getenv("INVOICES_DB", "invoices.db"))
 
 
 def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
@@ -36,6 +39,38 @@ def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
     for column in ("category", "category_source"):
         if column not in existing:
             conn.execute(f"ALTER TABLE invoices ADD COLUMN {column} TEXT")
+
+    # Communicator: drafts and notes waiting for a human, and the payment queue.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS outbox (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            invoice_id     INTEGER NOT NULL REFERENCES invoices(id),
+            action         TEXT NOT NULL,
+            email_to       TEXT,
+            subject        TEXT,
+            body           TEXT,
+            internal_note  TEXT,
+            status         TEXT NOT NULL DEFAULT 'draft',
+            created_at     TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS payments (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            invoice_id     INTEGER NOT NULL REFERENCES invoices(id),
+            vendor_name    TEXT NOT NULL,
+            invoice_number TEXT NOT NULL,
+            amount         REAL NOT NULL,
+            currency       TEXT NOT NULL,
+            pay_on         TEXT NOT NULL,
+            status         TEXT NOT NULL DEFAULT 'scheduled',
+            created_at     TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
     return conn
 
 
@@ -83,9 +118,10 @@ def save_invoice(
     category: str | None = None,
     category_source: str | None = None,
     db_path: Path = DB_PATH,
-) -> None:
+) -> int:
+    """Store the invoice and return its id."""
     with _connect(db_path) as conn:
-        conn.execute(
+        cursor = conn.execute(
             """INSERT INTO invoices
                (vendor_key, vendor_name, invoice_number, invoice_date, total, status,
                 data_json, category, category_source)
@@ -102,6 +138,7 @@ def save_invoice(
                 category_source,
             ),
         )
+        return cursor.lastrowid
 
 
 def list_invoices(db_path: Path = DB_PATH) -> list[dict]:
@@ -114,7 +151,55 @@ def list_invoices(db_path: Path = DB_PATH) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def reset(db_path: Path = DB_PATH) -> None:
-    """Delete every stored invoice (handy while testing)."""
+def save_outbox(invoice_id: int, plan, db_path: Path = DB_PATH) -> None:
+    """Store an email draft and/or internal note from a CommunicationPlan."""
     with _connect(db_path) as conn:
+        conn.execute(
+            """INSERT INTO outbox (invoice_id, action, email_to, subject, body, internal_note)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                invoice_id,
+                plan.action,
+                plan.email_to,
+                plan.email.subject if plan.email else None,
+                plan.email.body if plan.email else None,
+                plan.internal_note,
+            ),
+        )
+
+
+def queue_payment(invoice_id: int, invoice: Invoice, pay_on: str, db_path: Path = DB_PATH) -> None:
+    with _connect(db_path) as conn:
+        conn.execute(
+            """INSERT INTO payments (invoice_id, vendor_name, invoice_number, amount, currency, pay_on)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (invoice_id, invoice.vendor_name, invoice.invoice_number, invoice.total, invoice.currency, pay_on),
+        )
+
+
+def list_outbox(db_path: Path = DB_PATH) -> list[dict]:
+    """Drafts and notes, newest first."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            """SELECT o.*, i.vendor_name, i.invoice_number
+               FROM outbox o JOIN invoices i ON i.id = o.invoice_id
+               ORDER BY o.id DESC"""
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def list_payments(db_path: Path = DB_PATH) -> list[dict]:
+    """Scheduled payments, soonest first."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM payments ORDER BY pay_on, id"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def reset(db_path: Path = DB_PATH) -> None:
+    """Delete every stored invoice, draft and payment (handy while testing)."""
+    with _connect(db_path) as conn:
+        conn.execute("DELETE FROM outbox")
+        conn.execute("DELETE FROM payments")
         conn.execute("DELETE FROM invoices")

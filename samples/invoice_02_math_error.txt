@@ -1,5 +1,6 @@
 CloudNest Software Solutions
 GSTIN 29AAGCC5678K1ZZ  |  Bengaluru, Karnataka
+billing@cloudnest.example
 
 INVOICE #CN/INV/2026/889
 Invoice Date: 02/11/2026

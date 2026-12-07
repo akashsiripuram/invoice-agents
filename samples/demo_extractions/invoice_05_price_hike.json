@@ -1,6 +1,7 @@
 {
   "vendor_name": "BrightLeaf Office Supplies Pvt Ltd",
   "vendor_gstin": "36AABCB1234F1Z9",
+  "vendor_email": null,
   "invoice_number": "BL-2026-0533",
   "invoice_date": "2026-12-02",
   "due_date": "2027-01-01",

@@ -80,6 +80,18 @@ def print_report(name: str, result: PipelineResult) -> None:
     for a in cat.anomalies:
         print(f"    [{a.severity.upper()}] {a.code}: {a.message}")
 
+    plan = result.communication
+    print("  Next step:")
+    print(f"    {plan.action.upper()}: {plan.summary}")
+    if plan.email:
+        print(f"    Email to {plan.email_to or '[vendor email not on invoice]'} ({plan.email_source}):")
+        print(f"      Subject: {plan.email.subject}")
+        for line in plan.email.body.splitlines():
+            print(f"      | {line}")
+    if plan.internal_note:
+        for line in plan.internal_note.splitlines():
+            print(f"    Note: {line}")
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Invoice agent pipeline")

@@ -1,6 +1,7 @@
 {
   "vendor_name": "CloudNest Software Solutions",
   "vendor_gstin": "29AAGCC5678K1ZZ",
+  "vendor_email": "billing@cloudnest.example",
   "invoice_number": "CN/INV/2026/889",
   "invoice_date": "2026-11-02",
   "due_date": "2026-11-17",

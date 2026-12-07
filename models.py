@@ -1,7 +1,8 @@
 """The shape of the data that agents pass to each other.
 
 This is the "contract" between agents: the Extractor produces an Invoice,
-the Validator a ValidationReport, the Categorizer a CategoryReport.
+the Validator a ValidationReport, the Categorizer a CategoryReport and the
+Communicator a CommunicationPlan.
 Pydantic checks the types, so a broken handoff fails loudly instead of silently.
 """
 
@@ -21,6 +22,9 @@ class Invoice(BaseModel):
     vendor_name: str = Field(description="Company that issued the invoice")
     vendor_gstin: Optional[str] = Field(
         default=None, description="Vendor's 15-character GSTIN, exactly as printed; null if absent"
+    )
+    vendor_email: Optional[str] = Field(
+        default=None, description="Vendor's email address if printed on the invoice; null if absent"
     )
     invoice_number: str = Field(description="Invoice number exactly as printed")
     invoice_date: Optional[str] = Field(
@@ -118,6 +122,26 @@ class CategoryReport(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Communicator output
+# ---------------------------------------------------------------------------
+
+
+class EmailDraft(BaseModel):
+    subject: str = Field(description="Short email subject that includes the invoice number")
+    body: str = Field(description="Plain-text email body, polite and under 150 words")
+
+
+class CommunicationPlan(BaseModel):
+    action: Literal["queue_payment", "email_vendor", "escalate_internal", "reject_duplicate"]
+    summary: str  # one line saying what happens next
+    email_to: Optional[str] = None  # vendor's address, if the invoice showed one
+    email: Optional[EmailDraft] = None  # draft for a human to review and send
+    email_source: Literal["llm", "template", "none"] = "none"
+    internal_note: Optional[str] = None  # for the approver, never sent to the vendor
+    pay_on: Optional[str] = None  # YYYY-MM-DD, when queued for payment
+
+
+# ---------------------------------------------------------------------------
 # Whole pipeline output
 # ---------------------------------------------------------------------------
 
@@ -126,6 +150,7 @@ class PipelineResult(BaseModel):
     invoice: Invoice
     validation: ValidationReport
     category: CategoryReport
+    communication: CommunicationPlan
     # Validator status, raised from "passed" to "needs_review" if the
     # Categorizer found warning-level anomalies.
     final_status: Literal["passed", "needs_review", "failed"]
