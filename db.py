@@ -104,7 +104,7 @@ def _db(db_path: Path = DB_PATH):
 def vendor_key(invoice: Invoice) -> str:
     """Identify a vendor: GSTIN if present (unique), otherwise the normalized name."""
     if invoice.vendor_gstin:
-        return invoice.vendor_gstin.strip().upper()
+        return "".join(invoice.vendor_gstin.split()).upper()  # "36 AABCB 1234 F1Z9" == "36AABCB1234F1Z9"
     return " ".join(invoice.vendor_name.lower().split())
 
 

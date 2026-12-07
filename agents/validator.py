@@ -128,7 +128,8 @@ def check_gstin(inv: Invoice) -> list[ValidationIssue]:
     if not inv.vendor_gstin:
         return []
 
-    gstin = inv.vendor_gstin.strip().upper()
+    # Some vendors print it in groups ("36 AABCB 1234 F1Z9"): same GSTIN.
+    gstin = re.sub(r"\s", "", inv.vendor_gstin).upper()
     if not GSTIN_PATTERN.match(gstin):
         return [ValidationIssue(
             code="GSTIN_FORMAT", severity="error", field="vendor_gstin",

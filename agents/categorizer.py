@@ -21,6 +21,7 @@ import typing
 from pathlib import Path
 
 import db
+from agents.validator import check_gstin
 from llm import LLMError, ask_structured
 from models import Anomaly, CategoryReport, CategorySuggestion, ExpenseCategory, Invoice
 
@@ -115,6 +116,11 @@ def itc_check(inv: Invoice, category: str) -> tuple[str, str]:
         return "not_applicable", "No GST was charged on this invoice."
     if not inv.vendor_gstin:
         return "blocked", "Vendor has no GSTIN, so the GST cannot be claimed."
+    if check_gstin(inv):  # same format, state-code and check-digit rules as the Validator
+        return "blocked", (
+            f"GSTIN {inv.vendor_gstin} is not valid, so the GST cannot be claimed "
+            "until the vendor sends an invoice with the correct GSTIN."
+        )
     if category in ITC_BLOCKED:
         return "blocked", ITC_BLOCKED[category]
     if category in ITC_CHECK:

@@ -133,6 +133,22 @@ def test_itc_blocked_without_gstin():
     assert itc_check(make_invoice(vendor_gstin=None), "Office Supplies")[0] == "blocked"
 
 
+@pytest.mark.parametrize("bad_gstin", [
+    "36AABCB1234F1Z5",  # wrong check digit (typo or fake)
+    "36AABCB1234F1",    # too short
+    "45AABCB1234F1Z9",  # state code 45 doesn't exist
+])
+def test_itc_blocked_with_invalid_gstin(bad_gstin):
+    status, note = itc_check(make_invoice(vendor_gstin=bad_gstin), "Office Supplies")
+    assert status == "blocked"
+    assert "not valid" in note
+
+
+def test_itc_eligible_with_gstin_printed_in_groups():
+    """A valid GSTIN printed with spaces is still valid."""
+    assert itc_check(make_invoice(vendor_gstin="36 AABCB 1234 F1Z9"), "Office Supplies")[0] == "eligible"
+
+
 # --- anomalies ---------------------------------------------------------------
 
 

@@ -113,6 +113,17 @@ def test_bad_gstin(db_path, gstin, code):
     assert code in codes(report)
 
 
+def test_gstin_printed_in_groups_is_valid(db_path):
+    report = check(make_invoice(vendor_gstin="36 AABCB 1234 F1Z9"), db_path)
+    assert report.status == "passed"
+
+
+def test_duplicate_found_when_gstin_spacing_differs(db_path):
+    db.save_invoice(make_invoice(vendor_gstin="36 AABCB 1234 F1Z9"), "passed", db_path=db_path)
+    report = check(make_invoice(), db_path)  # same vendor, GSTIN without spaces
+    assert "DUPLICATE" in codes(report)
+
+
 def test_future_date(db_path):
     report = check(make_invoice(invoice_date="2027-01-10", due_date="2027-02-10"), db_path)
     assert "FUTURE_DATE" in codes(report)
