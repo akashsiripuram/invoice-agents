@@ -9,6 +9,7 @@ latest result is kept in st.session_state between runs.
 import json
 import tempfile
 import urllib.parse
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -16,6 +17,7 @@ import streamlit as st
 
 import config
 import db
+import workflow
 from agents.validator import TOLERANCE
 from llm import LLMAuthError, LLMConnectionError, LLMError, LLMRateLimitError
 from models import Invoice, PipelineResult
@@ -280,6 +282,9 @@ def show_result(result: PipelineResult) -> None:
         c4.json(result.communication.model_dump())
 
 
+PAYMENT_STATE = {"scheduled": "🕒 Scheduled", "due_today": "🔔 Due today", "overdue": "🔴 Overdue",
+                 "paid": "✅ Paid"}
+
 ACTION_STYLE = {
     "queue_payment": ("success", "💸 Queued for payment"),
     "email_vendor": ("warning", "✉️ Email the vendor"),
@@ -307,6 +312,8 @@ def show_next_step(result: PipelineResult) -> None:
 
     if plan.internal_note:
         st.info(f"**Internal note** (not sent to the vendor)\n\n{plan.internal_note}")
+    if plan.action in ("escalate_internal", "email_vendor"):
+        st.caption("Payment is on hold. Decide in the **Approvals** tab: approve & pay, query the vendor, or reject.")
 
     if plan.email:
         written_by = "the LLM" if plan.email_source == "llm" else "a template"
@@ -329,8 +336,8 @@ def show_next_step(result: PipelineResult) -> None:
 # Main tabs
 # ---------------------------------------------------------------------------
 
-process_tab, outbox_tab, payments_tab, history_tab, accuracy_tab = st.tabs(
-    ["Process an invoice", "Outbox", "Payments", "History", "Accuracy"]
+process_tab, approvals_tab, outbox_tab, payments_tab, history_tab, accuracy_tab = st.tabs(
+    ["Process an invoice", "Approvals", "Outbox", "Payments", "History", "Accuracy"]
 )
 
 with process_tab:
@@ -388,22 +395,103 @@ with outbox_tab:
                 db.mark_outbox_done(o["id"])
                 st.rerun()
 
+with approvals_tab:
+    pending = db.pending_decisions()
+    st.caption("Invoices the agents held back. Nothing is paid until a person decides, and every "
+               "decision is recorded with its note.")
+    if not pending:
+        st.success("No invoices waiting for a decision.")
+    for row in pending:
+        try:
+            held = workflow.load_result(row["id"])
+        except workflow.WorkflowError:
+            continue
+        kind, label = ACTION_STYLE[row["action"]]
+        with st.expander(f"{label} · {row['vendor_name']} · #{row['invoice_number']} · "
+                         f"{held.invoice.currency} {row['total']:,.2f}", expanded=len(pending) == 1):
+            for issue in held.validation.issues:
+                (st.error if issue.severity == "error" else st.warning)(f"**{issue.code}**: {issue.message}")
+            for a in held.category.anomalies:
+                if a.severity == "warning":
+                    st.warning(f"**{a.code}**: {a.message}")
+            if held.communication.internal_note:
+                st.info(held.communication.internal_note)
+            note = st.text_input("Reason for your decision", key=f"note-{row['id']}",
+                                 placeholder="e.g. Price increase agreed with vendor on 1 Dec")
+            b1, b2, b3 = st.columns(3)
+            if b1.button("✅ Approve & pay", key=f"approve-{row['id']}", type="primary", width="stretch"):
+                pay_on = workflow.approve(row["id"], note or "Approved")
+                st.toast(f"Approved: scheduled for {pay_on}")
+                st.rerun()
+            if b2.button("✉️ Query vendor", key=f"query-{row['id']}", width="stretch"):
+                try:
+                    workflow.query_vendor(row["id"], note or "Queried with vendor", use_llm=use_llm)
+                    st.toast("Email drafted: see the Outbox tab")
+                    st.rerun()
+                except workflow.WorkflowError as e:
+                    st.error(str(e))
+            if b3.button("⛔ Reject", key=f"reject-{row['id']}", width="stretch"):
+                workflow.reject(row["id"], note or "Rejected")
+                st.toast("Rejected: will not be paid")
+                st.rerun()
+
 with payments_tab:
     rows = db.list_payments()
-    st.caption("Invoices that passed every check, scheduled by due date.")
+    st.caption("Approved invoices, by pay date. The app does not move money: pay through your bank, "
+               "then record it here with the bank reference.")
     if not rows:
         st.info("No payments scheduled yet.")
     else:
         df = pd.DataFrame(rows)
-        c1, c2 = st.columns(2)
-        c1.metric("Scheduled payments", len(df))
-        c2.metric("Total to pay", f"{df['amount'].sum():,.2f}")
-        df = df[["pay_on", "vendor_name", "invoice_number", "amount", "currency", "status"]].rename(columns={
-            "pay_on": "Pay on", "vendor_name": "Vendor", "invoice_number": "Invoice #",
-            "amount": "Amount", "currency": "Currency", "status": "Status",
+        unpaid = df[df["state"] != "paid"]
+        week_end = (date.today() + timedelta(days=7)).isoformat()
+        due_soon = unpaid[unpaid["pay_on"] <= week_end]
+        overdue = unpaid[unpaid["state"] == "overdue"]
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric(f"To pay · {len(unpaid)} bills", f"{unpaid['amount'].sum():,.0f}")
+        c2.metric(f"Due in 7 days · {len(due_soon)}", f"{due_soon['amount'].sum():,.0f}")
+        c3.metric(f"Overdue · {len(overdue)}", f"{overdue['amount'].sum():,.0f}")
+        c4.metric("Paid bills", int((df["state"] == "paid").sum()))
+
+        table = df.assign(State=df["state"].map(PAYMENT_STATE))[
+            ["State", "pay_on", "vendor_name", "invoice_number", "amount", "currency", "paid_on", "reference"]
+        ].rename(columns={
+            "pay_on": "Pay on", "vendor_name": "Vendor", "invoice_number": "Invoice #", "amount": "Amount",
+            "currency": "Currency", "paid_on": "Paid on", "reference": "Bank reference",
         })
-        st.dataframe(df, hide_index=True, width="stretch",
+        st.dataframe(table, hide_index=True, width="stretch",
                      column_config={"Amount": st.column_config.NumberColumn(format="%.2f")})
+
+        left, right = st.columns(2, gap="large")
+        with left.container(border=True):
+            st.markdown("**Record a payment**")
+            if unpaid.empty:
+                st.caption("Everything is paid.")
+            else:
+                options = {f"{r.vendor_name} · #{r.invoice_number} · {r.amount:,.2f}": int(r.id)
+                           for r in unpaid.itertuples()}
+                with st.form("mark-paid", clear_on_submit=True):
+                    choice = st.selectbox("Bill", list(options))
+                    reference = st.text_input("Bank reference (UTR / cheque no.)")
+                    paid_on = st.date_input("Paid on", value=date.today())
+                    if st.form_submit_button("Mark as paid", type="primary"):
+                        try:
+                            workflow.record_payment(options[choice], reference, paid_on)
+                            st.toast("Payment recorded")
+                            st.rerun()
+                        except workflow.WorkflowError as e:
+                            st.error(str(e))
+        with right.container(border=True):
+            st.markdown("**Payment batch for the bank**")
+            st.caption("Bills due in the next 7 days, including overdue ones, as a CSV to pay in one go. "
+                       "Add the vendors' bank details before uploading to your bank.")
+            batch = due_soon[["vendor_name", "invoice_number", "amount", "currency", "pay_on"]].rename(columns={
+                "vendor_name": "Vendor", "invoice_number": "Invoice", "amount": "Amount",
+                "currency": "Currency", "pay_on": "Pay on",
+            })
+            st.download_button(f"Download batch ({len(batch)} bills)", batch.to_csv(index=False),
+                               file_name=f"payment-batch-{date.today()}.csv", mime="text/csv",
+                               disabled=batch.empty, width="stretch")
 
 with history_tab:
     rows = db.list_invoices()
@@ -415,12 +503,13 @@ with history_tab:
         c1.metric("Passed", int((df["status"] == "passed").sum()))
         c2.metric("Needs review", int((df["status"] == "needs_review").sum()))
         c3.metric("Failed", int((df["status"] == "failed").sum()))
+        df["decision"] = df["decision"].fillna("")
         df = df.rename(columns={
             "created_at": "Processed at (UTC)", "vendor_name": "Vendor", "invoice_number": "Invoice #",
-            "invoice_date": "Invoice date", "total": "Total", "category": "Category", "status": "Status",
+            "invoice_date": "Invoice date", "total": "Total", "category": "Category", "status": "Agents' result",
+            "decision": "Decision", "decision_note": "Decision note",
         })
         st.dataframe(df, hide_index=True, width="stretch")
-
 
 with accuracy_tab:
     latest = EVAL_RESULTS / "latest.json"

@@ -181,7 +181,8 @@ def list_invoices(db_path: Path = DB_PATH) -> list[dict]:
     """Every processed invoice, newest first (used by the UI's History tab)."""
     with _db(db_path) as conn:
         rows = conn.execute(
-            """SELECT created_at, vendor_name, invoice_number, invoice_date, total, category, status
+            """SELECT created_at, vendor_name, invoice_number, invoice_date, total, category, status,
+                      decision, decision_note
                FROM invoices ORDER BY id DESC"""
         ).fetchall()
     return [dict(row) for row in rows]
