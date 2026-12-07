@@ -3,6 +3,8 @@
 The LLM is replaced with a fake where needed, so these run free and instantly.
 """
 
+from datetime import date
+
 import pytest
 
 import agents.categorizer as categorizer
@@ -11,6 +13,8 @@ from agents.categorizer import categorize_invoice, find_anomalies, itc_check
 from llm import LLMError
 from models import CategorySuggestion, Invoice, LineItem
 from pipeline import process_invoice
+
+TODAY = date(2026, 12, 7)
 
 
 def make_invoice(**overrides) -> Invoice:
@@ -181,14 +185,14 @@ def test_large_amount():
 
 def test_pipeline_flags_price_hike_for_review(db_path):
     first = make_invoice()
-    process_invoice(first, use_llm=False, db_path=db_path)
+    process_invoice(first, use_llm=False, db_path=db_path, today=TODAY)
 
     items = [
         LineItem(description="A4 Paper Ream", quantity=30, unit_price=340, amount=10200),
         LineItem(description="Ball Pens", quantity=4, unit_price=450, amount=1800),
     ]
     second = make_invoice(invoice_number="BL-2", line_items=items, subtotal=12000, tax_amount=2160, total=14160)
-    result = process_invoice(second, use_llm=False, db_path=db_path)
+    result = process_invoice(second, use_llm=False, db_path=db_path, today=TODAY)
 
     assert result.validation.status == "passed"  # the math is fine...
     assert {"AMOUNT_SPIKE", "PRICE_INCREASE"} <= codes(result.category.anomalies)

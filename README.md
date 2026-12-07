@@ -53,13 +53,30 @@ accounts team does today.
    new vendors, large amounts. Warning-level anomalies move a `passed` invoice
    to `needs_review`.
 4. **Communicator** decides what happens next, by rules: reject a duplicate,
-   email the vendor about problems only they can fix (math, GSTIN, price changes),
-   send internal concerns (amount spikes, large amounts) to an approver, or queue
-   a clean invoice for payment on its due date. The LLM writes the vendor email
+   email the vendor about problems only they can fix (math, GSTIN, dates),
+   send internal concerns (price increases, amount spikes, large amounts) to an
+   approver, or queue a clean invoice for payment on its due date. A price
+   increase goes to the approver first, because someone may already have agreed it. The LLM writes the vendor email
    from the exact issues and the Validator's questions; a template is used if the
    LLM is off. **Nothing is sent automatically**: drafts wait in the outbox for a
    person to review, edit and send.
 5. Everything is saved to SQLite, so later duplicates and anomalies are caught.
+
+## People decide, the app records
+
+The agents never approve or pay anything themselves (`workflow.py`):
+
+- **Approvals:** every held invoice waits for a person, who picks **Approve & pay**,
+  **Query vendor** (drafts the email, now including any price change) or **Reject**,
+  with a reason. Each decision is stored with its note and time: an audit trail.
+- **Learning from decisions:** new invoices are compared only with prices the
+  business accepted (passed or approved). Approve a new price and it becomes
+  normal; query it and the next invoice at that price is flagged again.
+- **Payments:** approved bills are scheduled for their due date and move from
+  🕒 Scheduled to 🔔 Due today to 🔴 Overdue as dates pass. The app does not move
+  money: someone pays through the bank, then records it with the bank reference
+  (UTR) to mark it ✅ Paid. A CSV of the week's bills can be downloaded for the
+  bank's bulk-payment upload.
 
 **Design rule: rules decide, the LLM explains.** Anything with an exact answer
 (math, tax slabs, GSTIN checksum, dates, duplicates, price changes) is checked
@@ -144,6 +161,7 @@ Validator, run on the correct answer, must find exactly the planted errors.
 |------|--------------|
 | `app.py` | Streamlit web UI: pick or upload an invoice, watch the agents run, see results and history |
 | `pipeline.py` | Runs the agents in order; shared by the UI and the CLI |
+| `workflow.py` | A person's actions: approve, query vendor, reject, record payment |
 | `agents/extractor.py` | Agent 1: file → `Invoice` using LLM structured outputs |
 | `agents/validator.py` | Agent 2: rule checks + LLM review → `ValidationReport` |
 | `agents/categorizer.py` | Agent 3: category, GST credit, anomalies → `CategoryReport` |

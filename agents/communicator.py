@@ -9,6 +9,10 @@ Rules decide the action, because it must be predictable:
   a concern for our own approver    -> escalate_internal (note for the approver)
   nothing wrong                     -> queue_payment     (added to the payment queue)
 
+A price increase goes to the approver first, not the vendor: someone in the
+company may already have agreed the new price. The approver then decides
+(see workflow.py): approve and pay, or query the vendor.
+
 The LLM only writes the vendor email, where wording matters. If the LLM is
 off or fails, a template is used instead. Nothing is sent automatically:
 drafts wait in the outbox for a person to review and send.
@@ -26,8 +30,9 @@ VENDOR_CODES = {
     "TAX_WITHOUT_GSTIN", "UNUSUAL_TAX_RATE",
     "GSTIN_FORMAT", "GSTIN_STATE", "GSTIN_CHECKSUM",
     "FUTURE_DATE", "DUE_BEFORE_INVOICE",
-    "PRICE_INCREASE",  # from the Categorizer: ask the vendor to confirm the new price
 }
+# Raised with the vendor only if the approver decides to query it.
+ASK_APPROVER_FIRST = {"PRICE_INCREASE"}
 # Default payment terms when the invoice has no due date.
 DEFAULT_TERMS_DAYS = 30
 SIGNATURE = "Accounts Payable Team"
@@ -49,18 +54,34 @@ Rules:
 # ---------------------------------------------------------------------------
 
 
-def split_issues(validation: ValidationReport, category: CategoryReport) -> tuple[list[str], list[str]]:
-    """Return (problems for the vendor, concerns for our approver) as messages."""
+def split_issues(
+    validation: ValidationReport, category: CategoryReport, include_price_changes: bool = False
+) -> tuple[list[str], list[str]]:
+    """Return (problems for the vendor, concerns for our approver) as messages.
+
+    include_price_changes=True treats price increases as vendor problems: used
+    when the approver has decided to query the vendor about them.
+    """
+    vendor_codes = VENDOR_CODES | (ASK_APPROVER_FIRST if include_price_changes else set())
     vendor, internal = [], []
     for issue in validation.issues:
         if issue.code == "DUPLICATE":
             continue
-        (vendor if issue.code in VENDOR_CODES else internal).append(issue.message)
+        (vendor if issue.code in vendor_codes else internal).append(issue.message)
     for anomaly in category.anomalies:
         if anomaly.severity != "warning":
             continue
-        (vendor if anomaly.code in VENDOR_CODES else internal).append(anomaly.message)
+        (vendor if anomaly.code in vendor_codes else internal).append(anomaly.message)
     return vendor, internal
+
+
+def internal_note(category: CategoryReport, concerns: list[str]) -> str | None:
+    if not concerns:
+        return None
+    note = "Please review before approving:\n" + "\n".join(f"- {c}" for c in concerns)
+    if any(a.code in ASK_APPROVER_FIRST for a in category.anomalies):
+        note += "\n\nIf the new price was agreed, approve this invoice. If not, query the vendor."
+    return note
 
 
 def payment_date(inv: Invoice, today: date) -> str:
@@ -133,6 +154,18 @@ def llm_query_email(inv: Invoice, problems: list[str], questions: list[str]) -> 
                           label=f"for invoice {inv.invoice_number}")
 
 
+def draft_vendor_email(
+    inv: Invoice, problems: list[str], questions: list[str], use_llm: bool
+) -> tuple[EmailDraft, str]:
+    """Write the query email with the LLM, or a template if the LLM is off or fails."""
+    if use_llm:
+        try:
+            return llm_query_email(inv, problems, questions), "llm"
+        except LLMError as e:
+            print(f"  (LLM email skipped, using template: {e})")
+    return template_query_email(inv, problems, questions), "template"
+
+
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
@@ -158,20 +191,11 @@ def plan_communication(
         )
 
     vendor_problems, internal_concerns = split_issues(validation, category)
-    note = None
-    if internal_concerns:
-        note = "Please review before approving:\n" + "\n".join(f"- {c}" for c in internal_concerns)
+    note = internal_note(category, internal_concerns)
 
     if vendor_problems:
         questions = validation.review.questions_for_vendor if validation.review else []
-        email, source = None, "template"
-        if use_llm:
-            try:
-                email, source = llm_query_email(inv, vendor_problems, questions), "llm"
-            except LLMError as e:
-                print(f"  (LLM email skipped, using template: {e})")
-        if email is None:
-            email = template_query_email(inv, vendor_problems, questions)
+        email, source = draft_vendor_email(inv, vendor_problems, questions, use_llm)
         return CommunicationPlan(
             action="email_vendor",
             summary=f"Hold payment: email drafted asking the vendor to fix {len(vendor_problems)} issue(s).",

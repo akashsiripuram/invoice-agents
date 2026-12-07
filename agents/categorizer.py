@@ -131,15 +131,21 @@ def _normalize(text: str) -> str:
     return " ".join(text.lower().split())
 
 
-def find_anomalies(inv: Invoice, history: list[Invoice]) -> list[Anomaly]:
+def find_anomalies(inv: Invoice, history: list[Invoice], baseline: list[Invoice] | None = None) -> list[Anomaly]:
+    """history: every earlier invoice from this vendor (to spot a new vendor).
+    baseline: the ones to compare amounts and prices with. In the pipeline these
+    are only invoices the business accepted, so a wrong price that was queried
+    never becomes "normal". Defaults to all of history.
+    """
     anomalies = []
+    baseline = history if baseline is None else baseline
 
     # Count each earlier invoice once (duplicates are stored too), and skip
     # copies of this same invoice: the Validator already reports those.
     def key(i: Invoice) -> str:
         return i.invoice_number.replace(" ", "").upper()
 
-    unique = {key(h): h for h in history}
+    unique = {key(h): h for h in baseline}
     past = [h for k, h in unique.items() if k != key(inv)]
 
     if not history:
@@ -202,5 +208,9 @@ def categorize_invoice(inv: Invoice, use_llm: bool = True, db_path: Path = db.DB
         report = _from_keywords(inv)
 
     report.itc_status, report.itc_note = itc_check(inv, report.category)
-    report.anomalies = find_anomalies(inv, db.vendor_history(inv, db_path))
+    report.anomalies = find_anomalies(
+        inv,
+        history=db.vendor_history(inv, db_path=db_path),
+        baseline=db.vendor_history(inv, approved_only=True, db_path=db_path),
+    )
     return report

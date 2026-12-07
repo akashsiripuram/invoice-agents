@@ -128,9 +128,12 @@ def test_template_email_when_llm_fails(monkeypatch):
     assert p.email_source == "template"
 
 
-def test_price_increase_asks_vendor():
+def test_price_increase_asks_approver_first():
+    """Someone may have agreed the new price, so the approver decides before the vendor is asked."""
     p = plan(make_invoice(), validation(), category(anomaly("PRICE_INCREASE")))
-    assert p.action == "email_vendor"
+    assert p.action == "escalate_internal"
+    assert p.email is None
+    assert "If the new price was agreed, approve" in p.internal_note
 
 
 def test_amount_spike_escalates_internally():
@@ -175,10 +178,10 @@ def test_no_due_date_uses_30_day_terms():
 def test_pipeline_fills_outbox_and_payment_queue(tmp_path):
     db_path = tmp_path / "test.db"
     clean = make_invoice(due_date="2027-01-15")
-    process_invoice(clean, use_llm=False, db_path=db_path)  # -> payment queue
-    process_invoice(clean, use_llm=False, db_path=db_path)  # duplicate -> outbox
+    process_invoice(clean, use_llm=False, db_path=db_path, today=TODAY)  # -> payment queue
+    process_invoice(clean, use_llm=False, db_path=db_path, today=TODAY)  # duplicate -> outbox
 
-    payments = db.list_payments(db_path)
+    payments = db.list_payments(db_path=db_path)
     outbox = db.list_outbox(db_path)
     assert [p["invoice_number"] for p in payments] == ["CN-1"]
     assert payments[0]["pay_on"] == "2027-01-15"
@@ -186,4 +189,4 @@ def test_pipeline_fills_outbox_and_payment_queue(tmp_path):
     assert "reject_duplicate" in actions
 
     db.reset(db_path)
-    assert db.list_payments(db_path) == [] and db.list_outbox(db_path) == []
+    assert db.list_payments(db_path=db_path) == [] and db.list_outbox(db_path) == []

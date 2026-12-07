@@ -9,12 +9,21 @@ and the pipeline saves every processed invoice.
 import os
 import sqlite3
 from contextlib import contextmanager
+from datetime import date
 from pathlib import Path
 
 from models import Invoice
 
 # INVOICES_DB lets tests and demos use a separate file and keep your real history.
 DB_PATH = Path(os.getenv("INVOICES_DB", "invoices.db"))
+
+
+def _add_missing_columns(conn: sqlite3.Connection, table: str, columns: list[str]) -> None:
+    """Add TEXT columns that newer versions need to a database created earlier."""
+    existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+    for column in columns:
+        if column not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
 
 
 def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
@@ -35,11 +44,6 @@ def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
         )
         """
     )
-    # Columns added later (Categorizer). Add them to databases created earlier.
-    existing = {row["name"] for row in conn.execute("PRAGMA table_info(invoices)")}
-    for column in ("category", "category_source"):
-        if column not in existing:
-            conn.execute(f"ALTER TABLE invoices ADD COLUMN {column} TEXT")
 
     # Communicator: drafts and notes waiting for a human, and the payment queue.
     conn.execute(
@@ -72,8 +76,14 @@ def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
         )
         """
     )
+    # Columns added in later versions.
+    _add_missing_columns(conn, "invoices", [
+        "category", "category_source",                   # Categorizer
+        "action", "result_json",                         # Communicator's plan, all agents' output
+        "decision", "decision_note", "decided_at",       # a person's decision (workflow.py)
+    ])
+    _add_missing_columns(conn, "payments", ["paid_on", "reference"])
     return conn
-
 
 
 @contextmanager
@@ -90,6 +100,7 @@ def _db(db_path: Path = DB_PATH):
     finally:
         conn.close()
 
+
 def vendor_key(invoice: Invoice) -> str:
     """Identify a vendor: GSTIN if present (unique), otherwise the normalized name."""
     if invoice.vendor_gstin:
@@ -105,11 +116,16 @@ def find_similar(invoice: Invoice, db_path: Path = DB_PATH) -> list[sqlite3.Row]
         ).fetchall()
 
 
-def vendor_history(invoice: Invoice, db_path: Path = DB_PATH) -> list[Invoice]:
-    """Earlier invoices from the same vendor, oldest first."""
+def vendor_history(invoice: Invoice, approved_only: bool = False, db_path: Path = DB_PATH) -> list[Invoice]:
+    """Earlier invoices from the same vendor, oldest first.
+
+    approved_only=True keeps only invoices that passed every check or that a
+    person approved: the prices the business actually accepted.
+    """
+    accepted = " AND (status = 'passed' OR decision = 'approved')" if approved_only else ""
     with _db(db_path) as conn:
         rows = conn.execute(
-            "SELECT data_json FROM invoices WHERE vendor_key = ? ORDER BY id",
+            f"SELECT data_json FROM invoices WHERE vendor_key = ?{accepted} ORDER BY id",
             (vendor_key(invoice),),
         ).fetchall()
     return [Invoice.model_validate_json(row["data_json"]) for row in rows]
@@ -133,6 +149,8 @@ def save_invoice(
     status: str,
     category: str | None = None,
     category_source: str | None = None,
+    action: str | None = None,
+    result_json: str | None = None,
     db_path: Path = DB_PATH,
 ) -> int:
     """Store the invoice and return its id."""
@@ -140,8 +158,8 @@ def save_invoice(
         cursor = conn.execute(
             """INSERT INTO invoices
                (vendor_key, vendor_name, invoice_number, invoice_date, total, status,
-                data_json, category, category_source)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                data_json, category, category_source, action, result_json)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 vendor_key(invoice),
                 invoice.vendor_name,
@@ -152,6 +170,8 @@ def save_invoice(
                 invoice.model_dump_json(),
                 category,
                 category_source,
+                action,
+                result_json,
             ),
         )
         return cursor.lastrowid
@@ -204,13 +224,79 @@ def list_outbox(db_path: Path = DB_PATH) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def list_payments(db_path: Path = DB_PATH) -> list[dict]:
-    """Scheduled payments, soonest first."""
+def payment_state(payment: dict, today: date) -> str:
+    """scheduled -> due_today -> overdue, or paid once a person records the payment."""
+    if payment["status"] == "paid":
+        return "paid"
+    pay_on = date.fromisoformat(payment["pay_on"])
+    if pay_on < today:
+        return "overdue"
+    if pay_on == today:
+        return "due_today"
+    return "scheduled"
+
+
+def list_payments(today: date | None = None, db_path: Path = DB_PATH) -> list[dict]:
+    """All payments, soonest first, each with its current `state`."""
+    today = today or date.today()
+    with _db(db_path) as conn:
+        rows = conn.execute("SELECT * FROM payments ORDER BY pay_on, id").fetchall()
+    payments = [dict(row) for row in rows]
+    for p in payments:
+        p["state"] = payment_state(p, today)
+    return payments
+
+
+def has_payment(invoice_id: int, db_path: Path = DB_PATH) -> bool:
+    with _db(db_path) as conn:
+        return conn.execute("SELECT 1 FROM payments WHERE invoice_id = ?", (invoice_id,)).fetchone() is not None
+
+
+def mark_paid(payment_id: int, paid_on: str, reference: str, db_path: Path = DB_PATH) -> None:
+    """Record that a person paid this bill (reference = bank UTR or cheque number)."""
+    with _db(db_path) as conn:
+        conn.execute(
+            "UPDATE payments SET status = 'paid', paid_on = ?, reference = ? WHERE id = ?",
+            (paid_on, reference, payment_id),
+        )
+
+
+# ---------------------------------------------------------------------------
+# A person's decisions (see workflow.py)
+# ---------------------------------------------------------------------------
+
+
+def get_invoice_row(invoice_id: int, db_path: Path = DB_PATH) -> dict | None:
+    with _db(db_path) as conn:
+        row = conn.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def pending_decisions(db_path: Path = DB_PATH) -> list[dict]:
+    """Held invoices (escalated or waiting on the vendor) that nobody has decided on yet."""
     with _db(db_path) as conn:
         rows = conn.execute(
-            "SELECT * FROM payments ORDER BY pay_on, id"
+            """SELECT id, vendor_name, invoice_number, invoice_date, total, status, action, created_at
+               FROM invoices
+               WHERE decision IS NULL AND action IN ('escalate_internal', 'email_vendor')
+               ORDER BY id"""
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def set_decision(invoice_id: int, decision: str, note: str, db_path: Path = DB_PATH) -> None:
+    with _db(db_path) as conn:
+        conn.execute(
+            """UPDATE invoices SET decision = ?, decision_note = ?, decided_at = CURRENT_TIMESTAMP
+               WHERE id = ?""",
+            (decision, note, invoice_id),
+        )
+
+
+def resolve_outbox(invoice_id: int, db_path: Path = DB_PATH) -> None:
+    """Close the open drafts and notes for an invoice once a person has decided."""
+    with _db(db_path) as conn:
+        conn.execute("UPDATE outbox SET status = 'done' WHERE invoice_id = ? AND status = 'draft'", (invoice_id,))
 
 
 def mark_outbox_done(outbox_id: int, db_path: Path = DB_PATH) -> None:
