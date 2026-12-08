@@ -512,36 +512,45 @@ with history_tab:
         st.dataframe(df, hide_index=True, width="stretch")
 
 with accuracy_tab:
-    latest = EVAL_RESULTS / "latest.json"
-    if not latest.exists():
+    test_sets = {
+        "Real invoices": ("real", EVAL_RESULTS / "latest-real.json", EVAL_RESULTS / "real"),
+        "Generated test set": ("generated", EVAL_RESULTS / "latest.json", EVAL_RESULTS),
+    }
+    available = {name: v for name, v in test_sets.items() if v[1].exists()}
+    if not available:
         st.info(
-            "No evaluation yet. Run `python evaluation/run_eval.py` to measure how accurately "
-            "the agents read the 24 test invoices in `evaluation/dataset`."
+            "No evaluation yet. Run `python evaluation/run_eval.py` to measure accuracy on the 24 generated "
+            "test invoices, or add your own bills (see `evaluation/real/README.md`) and run "
+            "`python evaluation/run_eval.py --dataset real`."
         )
     else:
+        choice = st.radio("Test set", list(available), horizontal=True) if len(available) > 1 else next(iter(available))
+        dataset, latest, base_dir = available[choice]
+        if "Real invoices" not in available:
+            st.caption("These are generated invoices, so they test that the pipeline works. For an honest "
+                       "real-world number, add your own bills: see `evaluation/real/README.md`.")
         ev = json.loads(latest.read_text(encoding="utf-8"))
         st.caption(
-            f"{ev['provider']} / `{ev['model']}` · run {ev['run_at'].replace('T', ' ')} · "
-            f"{ev['cases_scored']} of {ev['total_cases']} test invoices scored"
+            f"{choice} · {ev['provider']} / `{ev['model']}` · run {ev['run_at'].replace('T', ' ')} · "
+            f"{ev['cases_scored']} of {ev['total_cases']} invoices scored"
             + (f" · {len(ev['cases_failed'])} failed" if ev["cases_failed"] else "")
         )
         det = ev["error_detection"]
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Field accuracy", f"{ev['field_accuracy']:.1%}", help="All fields and line items, every invoice")
-        m2.metric("Perfect invoices", f"{ev['perfect_documents']:.1%}", help="Every field correct")
-        m3.metric("Errors caught", f"{det['caught']}/{det['caught'] + det['missed']}",
-                  help="Errors hidden in the test invoices that the Validator flagged")
+        m1.metric("Field accuracy", f"{ev['field_accuracy']:.1%}", help="Every checked field and line item")
+        m2.metric("Perfect invoices", f"{ev['perfect_documents']:.1%}", help="Every checked field correct")
+        m3.metric("Errors caught", f"{det['caught']}/{det['caught'] + det['missed']}" if det.get("recall") is not None
+                  else "-", help="Problems in the invoices that the Validator flagged")
         m4.metric("False alarms", det["false_alarms"], help="Flags raised on correct invoices")
 
         percent = st.column_config.ProgressColumn("Accuracy", min_value=0.0, max_value=1.0, format="percent")
         left, right = st.columns([3, 2], gap="large")
         with left:
             st.markdown("**By field**")
-            fields = pd.DataFrame(
-                [{"Field": f, "Accuracy": a} for f, a in ev["per_field"].items()]
-                + [{"Field": "line items", "Accuracy": ev["line_items"]["accuracy"]}]
-            )
-            st.dataframe(fields, hide_index=True, width="stretch", column_config={"Accuracy": percent})
+            rows = [{"Field": f, "Accuracy": a} for f, a in ev["per_field"].items() if a is not None]
+            if ev["line_items"]["accuracy"] is not None:
+                rows.append({"Field": "line items", "Accuracy": ev["line_items"]["accuracy"]})
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={"Accuracy": percent})
         with right:
             st.markdown("**By input format**")
             formats = pd.DataFrame(
@@ -551,7 +560,7 @@ with accuracy_tab:
             if ev.get("avg_seconds"):
                 st.metric("Average time per invoice", f"{ev['avg_seconds']}s")
 
-        model_dir = EVAL_RESULTS / f"{ev['provider']}-{ev['model'].replace('/', '_').replace(':', '_')}"
+        model_dir = base_dir / f"{ev['provider']}-{ev['model'].replace('/', '_').replace(':', '_')}"
         report = model_dir / "REPORT.md"
         if report.exists():
             with st.expander("Full report, including every mistake"):
