@@ -151,6 +151,22 @@ in the UI's **Accuracy** tab. Answers are cached per model, so a run stopped by 
 free-tier limit continues where it left off, and models can be compared by changing
 `GEMINI_MODEL`.
 
+### Real invoices
+
+The generated set proves the pipeline works, but its invoices are clean, so it
+scores 100%. For an honest real-world number, `evaluation/real/` takes your own
+bills (phone photos, scans, handwriting) and a spreadsheet of correct answers:
+
+```powershell
+copy evaluation\real\answers_template.csv evaluation\real\answers.csv   # fill it in
+python evaluation/run_eval.py --dataset real --check   # checks the sheet, no LLM calls
+python evaluation/run_eval.py --dataset real
+```
+
+Empty cells are skipped, `-` means "not on the bill", line items and expected
+errors are optional. Real bills and answers stay out of git by default. Step-by-step
+guide: [evaluation/real/README.md](evaluation/real/README.md).
+
 The test invoices are generated from data by `evaluation/build_dataset.py`, so each
 correct answer is exactly what is printed. A unit test checks every case: the
 Validator, run on the correct answer, must find exactly the planted errors.

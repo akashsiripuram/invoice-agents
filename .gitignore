@@ -7,3 +7,8 @@ output/
 .pytest_cache/
 .claude/
 evaluation/results/*/predictions/
+evaluation/real/files/*
+!evaluation/real/files/.gitkeep
+evaluation/real/answers.csv
+evaluation/results/real/
+evaluation/results/latest-real.json

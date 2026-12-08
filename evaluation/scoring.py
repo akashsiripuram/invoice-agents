@@ -69,29 +69,48 @@ def match_line_items(expected: list[dict], predicted: list[dict]) -> int:
     return matched
 
 
-def score_case(expected: dict, predicted: dict) -> dict:
-    """Score one invoice. `predicted` is an Invoice as a dict."""
-    fields = {f: field_matches(f, expected.get(f), predicted.get(f)) for f in SCALAR_FIELDS}
-    exp_items, pred_items = expected["line_items"], predicted.get("line_items", [])
+def score_case(expected: dict, predicted: dict, skip_fields=(), check_items: bool = True) -> dict:
+    """Score one invoice. `predicted` is an Invoice as a dict.
+
+    skip_fields: fields nobody filled in the answer sheet (not scored).
+    check_items: False when the answer sheet has no line items for this bill.
+    """
+    fields = {
+        f: field_matches(f, expected.get(f), predicted.get(f)) for f in SCALAR_FIELDS if f not in set(skip_fields)
+    }
+    exp_items = expected["line_items"] if check_items else []
+    pred_items = predicted.get("line_items", [])
     matched = match_line_items(exp_items, pred_items)
+    items_ok = (matched == len(exp_items) == len(pred_items)) if check_items else True
     return {
         "fields": fields,
+        "items_checked": check_items,
         "items_expected": len(exp_items),
-        "items_predicted": len(pred_items),
+        "items_predicted": len(pred_items) if check_items else 0,
         "items_matched": matched,
-        "perfect": all(fields.values()) and matched == len(exp_items) == len(pred_items),
+        "perfect": all(fields.values()) and items_ok,
     }
 
 
 # Validator codes we expect the pipeline to catch. Codes that depend on the
-# Extractor's free-text notes or on earlier invoices are left out.
-DETECTION_IGNORE = {"EXTRACTION_NOTE", "DUPLICATE", "POSSIBLE_DUPLICATE", "MISSING_DATE", "DATE_FORMAT"}
+# Extractor's free-text notes, on earlier invoices, or on the day the
+# evaluation runs (OLD_INVOICE) are left out.
+DETECTION_IGNORE = {"EXTRACTION_NOTE", "DUPLICATE", "POSSIBLE_DUPLICATE", "MISSING_DATE", "DATE_FORMAT", "OLD_INVOICE"}
 
 
-def score_detection(expected_codes: list[str], predicted_codes: list[str]) -> dict:
+def score_detection(expected_codes: list[str] | None, predicted_codes: list[str]) -> dict | None:
+    """None when the answer sheet doesn't say which errors to expect."""
+    if expected_codes is None:
+        return None
     exp = set(expected_codes) - DETECTION_IGNORE
     pred = set(predicted_codes) - DETECTION_IGNORE
     return {"caught": sorted(exp & pred), "missed": sorted(exp - pred), "false_alarms": sorted(pred - exp)}
+
+
+def _checks(r: dict) -> tuple[int, int]:
+    """(correct, total) checks for one scored case."""
+    sc = r["score"]
+    return sum(sc["fields"].values()) + sc["items_matched"], len(sc["fields"]) + sc["items_expected"]
 
 
 def summarize(results: list[dict]) -> dict:
@@ -100,38 +119,39 @@ def summarize(results: list[dict]) -> dict:
     failed = [r["id"] for r in results if not r.get("score")]
     n = len(scored)
 
-    per_field = {
-        f: round(sum(r["score"]["fields"][f] for r in scored) / n, 3) if n else 0.0 for f in SCALAR_FIELDS
-    }
-    scalar_correct = sum(sum(r["score"]["fields"].values()) for r in scored)
+    per_field = {}
+    for f in SCALAR_FIELDS:
+        marks = [r["score"]["fields"][f] for r in scored if f in r["score"]["fields"]]
+        per_field[f] = round(sum(marks) / len(marks), 3) if marks else None
+    correct = sum(_checks(r)[0] for r in scored)
+    total_checks = sum(_checks(r)[1] for r in scored)
     items_exp = sum(r["score"]["items_expected"] for r in scored)
     items_matched = sum(r["score"]["items_matched"] for r in scored)
     items_extra = sum(max(0, r["score"]["items_predicted"] - r["score"]["items_matched"]) for r in scored)
-    total_checks = n * len(SCALAR_FIELDS) + items_exp
 
-    caught = sum(len(r["detection"]["caught"]) for r in scored)
-    missed = sum(len(r["detection"]["missed"]) for r in scored)
-    false_alarms = sum(len(r["detection"]["false_alarms"]) for r in scored)
+    detected = [r["detection"] for r in scored if r.get("detection") is not None]
+    caught = sum(len(d["caught"]) for d in detected)
+    missed = sum(len(d["missed"]) for d in detected)
+    false_alarms = sum(len(d["false_alarms"]) for d in detected)
     latencies = [r["seconds"] for r in scored if r.get("seconds") is not None]
 
     by_format = {}
     for fmt in sorted({r["format"] for r in scored}):
         group = [r for r in scored if r["format"] == fmt]
-        checks = len(group) * len(SCALAR_FIELDS) + sum(r["score"]["items_expected"] for r in group)
-        correct = sum(sum(r["score"]["fields"].values()) + r["score"]["items_matched"] for r in group)
-        by_format[fmt] = {"cases": len(group), "accuracy": round(correct / checks, 3) if checks else 0.0}
+        ok, total = sum(_checks(r)[0] for r in group), sum(_checks(r)[1] for r in group)
+        by_format[fmt] = {"cases": len(group), "accuracy": round(ok / total, 3) if total else 0.0}
 
     return {
         "cases_scored": n,
         "cases_failed": failed,
-        "field_accuracy": round((scalar_correct + items_matched) / total_checks, 3) if total_checks else 0.0,
+        "field_accuracy": round(correct / total_checks, 3) if total_checks else 0.0,
         "per_field": per_field,
         "line_items": {"expected": items_exp, "matched": items_matched, "extra": items_extra,
-                       "accuracy": round(items_matched / items_exp, 3) if items_exp else 0.0},
+                       "accuracy": round(items_matched / items_exp, 3) if items_exp else None},
         "perfect_documents": round(sum(r["score"]["perfect"] for r in scored) / n, 3) if n else 0.0,
         "error_detection": {
-            "caught": caught, "missed": missed, "false_alarms": false_alarms,
-            "recall": round(caught / (caught + missed), 3) if caught + missed else 1.0,
+            "cases": len(detected), "caught": caught, "missed": missed, "false_alarms": false_alarms,
+            "recall": round(caught / (caught + missed), 3) if caught + missed else None,
         },
         "by_format": by_format,
         "avg_seconds": round(sum(latencies) / len(latencies), 2) if latencies else None,
